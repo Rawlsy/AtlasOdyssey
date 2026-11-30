@@ -45,7 +45,7 @@ const FEATURED = [
 
 export default function App() {
   const [prefs, setPrefs] = useState<Preferences>(EMPTY_PREFS);
-  const [results, setResults] = useState<ResultsView | null>(null);
+  const [results, setResults] = useState<Preferences | null>(null);
 
   function pickDestination(name: string) {
     setPrefs((p) => ({ ...p, destination: name }));
@@ -57,12 +57,7 @@ export default function App() {
       <Header />
       <main>
         {results ? (
-          <Results
-            prefs={results.prefs}
-            contact={results.contact}
-            status={results.status}
-            onBack={() => setResults(null)}
-          />
+          <Results prefs={results} onBack={() => setResults(null)} />
         ) : (
           <>
             <Hero />
@@ -77,12 +72,6 @@ export default function App() {
     </>
   );
 }
-
-type ResultsView = {
-  prefs: Preferences;
-  contact: { name: string; email: string };
-  status: SubmitState;
-};
 
 function Header() {
   return (
@@ -153,35 +142,16 @@ function CruiseFinder({
 }: {
   prefs: Preferences;
   setPrefs: React.Dispatch<React.SetStateAction<Preferences>>;
-  onResults: (view: ResultsView) => void;
+  onResults: (prefs: Preferences) => void;
 }) {
-  const [status, setStatus] = useState<SubmitState>({ state: "idle" });
   const months = upcomingMonths();
 
   const set = (key: keyof Preferences) => (e: { target: { value: string } }) =>
     setPrefs((p) => ({ ...p, [key]: e.target.value }));
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    const name = String(form.get("name") ?? "");
-    const email = String(form.get("email") ?? "");
-    setStatus({ state: "sending" });
-    const result = await sendInquiry({
-      kind: "search",
-      name,
-      email,
-      message: String(form.get("notes") ?? ""),
-      website: String(form.get("website") ?? ""),
-      preferences: prefs,
-    });
-    // Name/email problems stay on the form; otherwise show suggestions either way.
-    if (result.state === "error" && /name|email/i.test(result.message)) {
-      setStatus(result);
-      return;
-    }
-    setStatus({ state: "idle" });
-    onResults({ prefs, contact: { name, email }, status: result });
+    onResults(prefs);
   }
 
   return (
@@ -191,9 +161,8 @@ function CruiseFinder({
           <p className="eyebrow">Cruise finder</p>
           <h2 id="find-title">Search for your cruise</h2>
           <p className="section__lede">
-            Choose what matters to you. We'll find the sailings that match,
-            check the best fares, and send them to you to choose from. Nothing
-            is booked until you say yes.
+            Choose what matters to you and see suggested sailings right away.
+            When one catches your eye, we'll check the best fare and send you the details.
           </p>
         </div>
 
@@ -243,54 +212,15 @@ function CruiseFinder({
               />
             </fieldset>
 
-            <div className="finder__divider" />
-
-            <fieldset className="grid grid--2">
-              <legend className="finder__legend">
-                Where should we send your matches?
-              </legend>
-              <Field
-                label="Your name"
-                name="name"
-                autoComplete="name"
-                required
-              />
-              <Field
-                label="Email"
-                name="email"
-                type="email"
-                autoComplete="email"
-                required
-              />
-              <label className="field field--wide">
-                <span>Anything else? (optional)</span>
-                <textarea
-                  name="notes"
-                  rows={3}
-                  placeholder="Celebrating something, need accessible cabins, want a balcony…"
-                />
-              </label>
-            </fieldset>
-            <Honeypot />
-
             <div className="form__footer">
               <p className="form__note">
-                Every booking is made by hand after a personal review. We'll
-                never charge you without your approval.
+                We only ask for your email once you find a cruise you like.
+                Nothing is booked without your approval.
               </p>
-              <button
-                className="btn btn--navy"
-                type="submit"
-                disabled={status.state === "sending"}
-              >
-                {status.state === "sending" ? "Sending…" : "Find my cruise"}
+              <button className="btn btn--navy" type="submit">
+                Find my cruise
               </button>
             </div>
-            {status.state === "error" && (
-              <p className="form__error" role="alert">
-                {status.message}
-              </p>
-            )}
           </form>
       </div>
     </section>
