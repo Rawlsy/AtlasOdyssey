@@ -37,7 +37,7 @@ const FEATURED = [
     name: "Mediterranean",
     blurb: "Ancient ports, long lunches, and sunsets over the Aegean.",
     image: "/images/mediterranean.webp",
-    alt: "A cruise ship docked beside a pastel harbor town at sunset",
+    alt: "A cruise ship sailing past a whitewashed Mediterranean hillside village at sunset",
   },
   {
     name: "Northern Europe",
