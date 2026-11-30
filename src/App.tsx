@@ -20,10 +20,30 @@ const EMPTY_PREFS: Preferences = {
 };
 
 const FEATURED = [
-  { name: "Caribbean", blurb: "White sand, turquoise water, and a new island every morning.", tone: "sea" },
-  { name: "Alaska", blurb: "Glaciers, whales, and wilderness you can only reach by ship.", tone: "ice" },
-  { name: "Mediterranean", blurb: "Ancient ports, long lunches, and sunsets over the Aegean.", tone: "sun" },
-  { name: "Northern Europe", blurb: "Fjords, capitals, and the midnight sun.", tone: "fjord" },
+  {
+    name: "Caribbean",
+    blurb: "White sand, turquoise water, and a new island every morning.",
+    image: "/images/caribbean.webp",
+    alt: "Empty lounge chairs under a thatched umbrella on a white-sand Caribbean beach",
+  },
+  {
+    name: "Alaska",
+    blurb: "Glaciers, whales, and wilderness you can only reach by ship.",
+    image: "/images/alaska.webp",
+    alt: "A cruise ship sailing past a glacier in Alaska",
+  },
+  {
+    name: "Mediterranean",
+    blurb: "Ancient ports, long lunches, and sunsets over the Aegean.",
+    image: "/images/mediterranean.webp",
+    alt: "A cruise ship docked beside a pastel harbor town at sunset",
+  },
+  {
+    name: "Northern Europe",
+    blurb: "Fjords, capitals, and the midnight sun.",
+    image: "/images/fjord.webp",
+    alt: "A cruise ship gliding through a Norwegian fjord",
+  },
 ] as const;
 
 export default function App() {
@@ -42,6 +62,7 @@ export default function App() {
         <CruiseFinder prefs={prefs} setPrefs={setPrefs} />
         <HowItWorks />
         <Destinations onPick={pickDestination} />
+        <BeachBand />
         <Contact />
       </main>
       <Footer />
@@ -74,6 +95,14 @@ function Header() {
 function Hero() {
   return (
     <section className="hero" id="top">
+      <img
+        className="hero__img"
+        src="/images/hero-cruise-ship.webp"
+        alt="A white cruise ship sailing across a calm blue sea at golden hour"
+        width="1360"
+        height="768"
+        fetchPriority="high"
+      />
       <div className="wrap hero__inner">
         <p className="eyebrow">Cruise booking, done personally</p>
         <h1>Find the voyage that fits you.</h1>
@@ -242,13 +271,36 @@ function Destinations({ onPick }: { onPick: (name: string) => void }) {
         </div>
         <div className="destinations">
           {FEATURED.map((d) => (
-            <button key={d.name} className={`dest dest--${d.tone}`} onClick={() => onPick(d.name)} type="button">
+            <button key={d.name} className="dest" onClick={() => onPick(d.name)} type="button">
+              <img className="dest__img" src={d.image} alt={d.alt} width="1360" height="768" loading="lazy" />
               <span className="dest__name">{d.name}</span>
               <span className="dest__blurb">{d.blurb}</span>
               <span className="dest__link">Search {d.name} cruises →</span>
             </button>
           ))}
         </div>
+      </div>
+    </section>
+  );
+}
+
+function BeachBand() {
+  return (
+    <section className="beach" aria-labelledby="beach-title">
+      <img
+        className="beach__img"
+        src="/images/beach-cove.webp"
+        alt="Aerial view of a turquoise tropical cove with a cruise ship anchored offshore"
+        width="1360"
+        height="768"
+        loading="lazy"
+      />
+      <div className="wrap beach__inner">
+        <p className="eyebrow eyebrow--gold">Sea days &amp; shore days</p>
+        <h2 id="beach-title">Your next beach is a short sail away.</h2>
+        <a className="btn btn--gold" href="#find">
+          Find my cruise
+        </a>
       </div>
     </section>
   );
