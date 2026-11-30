@@ -1,0 +1,19 @@
+{
+  "$schema": "./node_modules/wrangler/config-schema.json",
+  "name": "atlas-odyssey",
+  "main": "./worker/index.ts",
+  "compatibility_date": "2026-11-30",
+  "observability": { "enabled": true },
+  "assets": {
+    // Unknown paths fall back to index.html so client-side routing works.
+    "not_found_handling": "single-page-application",
+    // Anything under /api/ goes to the Worker; everything else is a static asset.
+    "run_worker_first": ["/api/*"]
+  }
+  // Bindings get added here once we decide what the app stores, e.g.:
+  // "d1_databases": [{ "binding": "DB" }],
+  // "r2_buckets":   [{ "binding": "FILES" }],
+  // Wrangler auto-provisions these on deploy when no resource IDs are given.
+  //
+  // "account_id" is deliberately NOT set yet: the target Cloudflare account is undecided.
+}
