@@ -9,6 +9,7 @@ import {
   type Preferences,
   type SubmitState,
 } from "./inquiry";
+import Results from "./Results";
 
 const EMPTY_PREFS: Preferences = {
   destination: "",
@@ -28,6 +29,7 @@ const FEATURED = [
 
 export default function App() {
   const [prefs, setPrefs] = useState<Preferences>(EMPTY_PREFS);
+  const [results, setResults] = useState<ResultsView | null>(null);
 
   function pickDestination(name: string) {
     setPrefs((p) => ({ ...p, destination: name }));
@@ -38,16 +40,33 @@ export default function App() {
     <>
       <Header />
       <main>
-        <Hero />
-        <CruiseFinder prefs={prefs} setPrefs={setPrefs} />
-        <HowItWorks />
-        <Destinations onPick={pickDestination} />
+        {results ? (
+          <Results
+            prefs={results.prefs}
+            contact={results.contact}
+            status={results.status}
+            onBack={() => setResults(null)}
+          />
+        ) : (
+          <>
+            <Hero />
+            <CruiseFinder prefs={prefs} setPrefs={setPrefs} onResults={setResults} />
+            <HowItWorks />
+            <Destinations onPick={pickDestination} />
+          </>
+        )}
         <Contact />
       </main>
       <Footer />
     </>
   );
 }
+
+type ResultsView = {
+  prefs: Preferences;
+  contact: { name: string; email: string };
+  status: SubmitState;
+};
 
 function Header() {
   return (
@@ -106,9 +125,11 @@ function Waves() {
 function CruiseFinder({
   prefs,
   setPrefs,
+  onResults,
 }: {
   prefs: Preferences;
   setPrefs: React.Dispatch<React.SetStateAction<Preferences>>;
+  onResults: (view: ResultsView) => void;
 }) {
   const [status, setStatus] = useState<SubmitState>({ state: "idle" });
   const months = upcomingMonths();
@@ -119,17 +140,24 @@ function CruiseFinder({
   async function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = new FormData(e.currentTarget);
+    const name = String(form.get("name") ?? "");
+    const email = String(form.get("email") ?? "");
     setStatus({ state: "sending" });
-    setStatus(
-      await sendInquiry({
-        kind: "search",
-        name: String(form.get("name") ?? ""),
-        email: String(form.get("email") ?? ""),
-        message: String(form.get("notes") ?? ""),
-        website: String(form.get("website") ?? ""),
-        preferences: prefs,
-      }),
-    );
+    const result = await sendInquiry({
+      kind: "search",
+      name,
+      email,
+      message: String(form.get("notes") ?? ""),
+      website: String(form.get("website") ?? ""),
+      preferences: prefs,
+    });
+    // Name/email problems stay on the form; otherwise show suggestions either way.
+    if (result.state === "error" && /name|email/i.test(result.message)) {
+      setStatus(result);
+      return;
+    }
+    setStatus({ state: "idle" });
+    onResults({ prefs, contact: { name, email }, status: result });
   }
 
   return (
@@ -144,13 +172,6 @@ function CruiseFinder({
           </p>
         </div>
 
-        {status.state === "sent" ? (
-          <Thanks
-            title="Your cruise search is on its way."
-            text="We'll review your preferences and email you matching sailings, usually within one business day."
-            onReset={() => setStatus({ state: "idle" })}
-          />
-        ) : (
           <form className="card finder" onSubmit={onSubmit} noValidate={false}>
             <fieldset className="grid grid--3">
               <legend className="sr-only">Cruise preferences</legend>
@@ -190,7 +211,6 @@ function CruiseFinder({
               </p>
             )}
           </form>
-        )}
       </div>
     </section>
   );

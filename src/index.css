@@ -525,3 +525,143 @@ fieldset {
     transition: none;
   }
 }
+
+/* Suggested results */
+.results__back {
+  background: none;
+  border: 0;
+  padding: 0;
+  margin-bottom: 1.5rem;
+  color: var(--navy);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+}
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  list-style: none;
+  padding: 0;
+  margin: 1.25rem 0 0;
+}
+.chips li {
+  padding: 0.25rem 0.8rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--sand);
+  font-size: 0.9rem;
+}
+.results__list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+  display: grid;
+  gap: 1.25rem;
+}
+.result {
+  position: relative;
+  display: grid;
+  grid-template-columns: 1fr auto;
+  gap: 1.5rem;
+}
+.result__badge {
+  position: absolute;
+  top: -0.7rem;
+  left: 1.25rem;
+  padding: 0.15rem 0.75rem;
+  border-radius: 999px;
+  background: var(--gold);
+  color: #fff;
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.result p {
+  margin: 0;
+}
+.result h3 {
+  margin: 0.2rem 0 0.4rem;
+  font-size: 1.6rem;
+  color: var(--navy);
+}
+.result__line {
+  color: var(--gold);
+  font-size: 0.85rem;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+}
+.result__meta,
+.result__ports {
+  color: var(--muted);
+  font-size: 0.95rem;
+}
+.result__highlight {
+  margin-top: 0.5rem !important;
+}
+.result__tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.4rem;
+  list-style: none;
+  padding: 0;
+  margin: 0.9rem 0 0;
+}
+.tag {
+  padding: 0.1rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.8rem;
+}
+.tag--ok {
+  background: #eaf4e6;
+  color: #25601b;
+}
+.tag--miss {
+  background: var(--sand);
+  color: var(--muted);
+}
+.result__side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  justify-content: center;
+  text-align: right;
+  gap: 0.15rem;
+  padding-left: 1.5rem;
+  border-left: 1px solid var(--line);
+}
+.result__from,
+.result__pp,
+.result__total {
+  color: var(--muted);
+  font-size: 0.85rem;
+}
+.result__price {
+  font-family: var(--serif);
+  font-size: 2.2rem;
+  font-weight: 600;
+  color: var(--navy);
+  line-height: 1;
+}
+.result__side .btn {
+  margin-top: 0.9rem;
+}
+.results__note {
+  margin: 1.5rem 0 0;
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+@media (max-width: 640px) {
+  .result {
+    grid-template-columns: 1fr;
+  }
+  .result__side {
+    align-items: flex-start;
+    text-align: left;
+    padding: 1rem 0 0;
+    border-left: 0;
+    border-top: 1px solid var(--line);
+  }
+}
