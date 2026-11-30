@@ -21,6 +21,13 @@ npm run build
 Everything except `/api/*` is served as a static asset (unknown paths fall back to
 `index.html`). `/api/*` goes to `worker/index.ts`.
 
+## Inquiries
+
+The homepage has two forms, the cruise finder and the "get help" form. Both POST to
+`/api/inquiries`. Nothing is ever booked automatically: every inquiry is a request for
+the owner to review and book personally. For now inquiries are only written to Workers
+Logs (`"event":"inquiry"`); storing them and emailing a notification is still to do.
+
 ## Deploy
 
 ```bash
