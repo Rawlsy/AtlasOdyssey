@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/wrangler/config-schema.json",
-  "name": "atlas-odyssey",
+  // Must match the Worker's name in the Cloudflare dashboard, or Workers Builds fails.
+  "name": "atlasodyssey",
   "main": "./worker/index.ts",
   "compatibility_date": "2026-11-30",
   "observability": { "enabled": true },

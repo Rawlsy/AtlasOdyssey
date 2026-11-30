@@ -29,7 +29,7 @@ npm run deploy     # builds, then `wrangler deploy`
 
 The target Cloudflare account isn't pinned in `wrangler.jsonc` yet. Deploy needs either
 `wrangler login` / a `CLOUDFLARE_API_TOKEN`, or Cloudflare Workers Builds connected to
-this repo (build command `npm run build`, deploy command `npx wrangler deploy`).
+this repo (Worker name `atlasodyssey`, build command `npm run build`, deploy command `npx wrangler deploy`).
 
 ## Adding bindings
 
