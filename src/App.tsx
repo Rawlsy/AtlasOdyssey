@@ -9,6 +9,7 @@ import {
   type Preferences,
   type SubmitState,
 } from "./inquiry";
+import Results from "./Results";
 
 const EMPTY_PREFS: Preferences = {
   destination: "",
@@ -48,6 +49,7 @@ const FEATURED = [
 
 export default function App() {
   const [prefs, setPrefs] = useState<Preferences>(EMPTY_PREFS);
+  const [results, setResults] = useState<Preferences | null>(null);
 
   function pickDestination(name: string) {
     setPrefs((p) => ({ ...p, destination: name }));
@@ -58,11 +60,17 @@ export default function App() {
     <>
       <Header />
       <main>
-        <Hero />
-        <CruiseFinder prefs={prefs} setPrefs={setPrefs} />
-        <HowItWorks />
-        <Destinations onPick={pickDestination} />
-        <BeachBand />
+        {results ? (
+          <Results prefs={results} onBack={() => setResults(null)} />
+        ) : (
+          <>
+            <Hero />
+            <CruiseFinder prefs={prefs} setPrefs={setPrefs} onResults={setResults} />
+            <HowItWorks />
+            <Destinations onPick={pickDestination} />
+            <BeachBand />
+          </>
+        )}
         <Contact />
       </main>
       <Footer />
@@ -103,20 +111,23 @@ function Hero() {
         height="768"
         fetchPriority="high"
       />
-      <div className="wrap hero__inner">
-        <p className="eyebrow">Cruise booking, done personally</p>
-        <h1>Find the voyage that fits you.</h1>
-        <p className="hero__lede">
-          Search for your perfect cruise yourself, or tell us what you're dreaming of and we'll do
-          the searching. Either way, a real person reviews every request and books it for you.
-        </p>
-        <div className="hero__actions">
-          <a className="btn btn--gold" href="#find">
-            Search cruises
-          </a>
-          <a className="btn btn--ghost" href="#contact">
-            Ask for help
-          </a>
+      <div className="wrap hero__wrap">
+        <div className="hero__inner">
+          <p className="eyebrow">Cruise booking, done personally</p>
+          <h1>Find the voyage that fits you.</h1>
+          <p className="hero__lede">
+            Search for your perfect cruise yourself, or tell us what you're
+            dreaming of and we'll do the searching. Either way, a real person
+            reviews every request and books it for you.
+          </p>
+          <div className="hero__actions">
+            <a className="btn btn--gold" href="#find">
+              Search cruises
+            </a>
+            <a className="btn btn--ghost" href="#contact">
+              Ask for help
+            </a>
+          </div>
         </div>
       </div>
       <Waves />
@@ -126,7 +137,12 @@ function Hero() {
 
 function Waves() {
   return (
-    <svg className="waves" viewBox="0 0 1440 120" preserveAspectRatio="none" aria-hidden="true">
+    <svg
+      className="waves"
+      viewBox="0 0 1440 120"
+      preserveAspectRatio="none"
+      aria-hidden="true"
+    >
       <path d="M0,64 C240,112 480,16 720,48 C960,80 1200,120 1440,72 L1440,120 L0,120 Z" />
     </svg>
   );
@@ -135,30 +151,20 @@ function Waves() {
 function CruiseFinder({
   prefs,
   setPrefs,
+  onResults,
 }: {
   prefs: Preferences;
   setPrefs: React.Dispatch<React.SetStateAction<Preferences>>;
+  onResults: (prefs: Preferences) => void;
 }) {
-  const [status, setStatus] = useState<SubmitState>({ state: "idle" });
   const months = upcomingMonths();
 
   const set = (key: keyof Preferences) => (e: { target: { value: string } }) =>
     setPrefs((p) => ({ ...p, [key]: e.target.value }));
 
-  async function onSubmit(e: FormEvent<HTMLFormElement>) {
+  function onSubmit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
-    const form = new FormData(e.currentTarget);
-    setStatus({ state: "sending" });
-    setStatus(
-      await sendInquiry({
-        kind: "search",
-        name: String(form.get("name") ?? ""),
-        email: String(form.get("email") ?? ""),
-        message: String(form.get("notes") ?? ""),
-        website: String(form.get("website") ?? ""),
-        preferences: prefs,
-      }),
-    );
+    onResults(prefs);
   }
 
   return (
@@ -168,58 +174,67 @@ function CruiseFinder({
           <p className="eyebrow">Cruise finder</p>
           <h2 id="find-title">Search for your cruise</h2>
           <p className="section__lede">
-            Choose what matters to you. We'll find the sailings that match, check the best fares, and
-            send them to you to choose from. Nothing is booked until you say yes.
+            Choose what matters to you and see suggested sailings right away.
+            When one catches your eye, we'll check the best fare and send you the details.
           </p>
         </div>
 
-        {status.state === "sent" ? (
-          <Thanks
-            title="Your cruise search is on its way."
-            text="We'll review your preferences and email you matching sailings, usually within one business day."
-            onReset={() => setStatus({ state: "idle" })}
-          />
-        ) : (
           <form className="card finder" onSubmit={onSubmit} noValidate={false}>
             <fieldset className="grid grid--3">
               <legend className="sr-only">Cruise preferences</legend>
-              <Select label="Destination" value={prefs.destination} onChange={set("destination")} options={DESTINATIONS} placeholder="Anywhere" />
-              <Select label="When" value={prefs.month} onChange={set("month")} options={months} placeholder="Any time" />
-              <Select label="Length" value={prefs.length} onChange={set("length")} options={LENGTHS} placeholder="Any length" />
-              <Select label="Guests" value={prefs.guests} onChange={set("guests")} options={["1", "2", "3", "4", "5", "6+"]} />
-              <Select label="Budget" value={prefs.budget} onChange={set("budget")} options={BUDGETS} placeholder="Any budget" />
-              <Select label="Cruise line" value={prefs.cruiseLine} onChange={set("cruiseLine")} options={CRUISE_LINES} placeholder="No preference" />
+              <Select
+                label="Destination"
+                value={prefs.destination}
+                onChange={set("destination")}
+                options={DESTINATIONS}
+                placeholder="Anywhere"
+              />
+              <Select
+                label="When"
+                value={prefs.month}
+                onChange={set("month")}
+                options={months}
+                placeholder="Any time"
+              />
+              <Select
+                label="Length"
+                value={prefs.length}
+                onChange={set("length")}
+                options={LENGTHS}
+                placeholder="Any length"
+              />
+              <Select
+                label="Guests"
+                value={prefs.guests}
+                onChange={set("guests")}
+                options={["1", "2", "3", "4", "5", "6+"]}
+              />
+              <Select
+                label="Budget"
+                value={prefs.budget}
+                onChange={set("budget")}
+                options={BUDGETS}
+                placeholder="Any budget"
+              />
+              <Select
+                label="Cruise line"
+                value={prefs.cruiseLine}
+                onChange={set("cruiseLine")}
+                options={CRUISE_LINES}
+                placeholder="No preference"
+              />
             </fieldset>
-
-            <div className="finder__divider" />
-
-            <fieldset className="grid grid--2">
-              <legend className="finder__legend">Where should we send your matches?</legend>
-              <Field label="Your name" name="name" autoComplete="name" required />
-              <Field label="Email" name="email" type="email" autoComplete="email" required />
-              <label className="field field--wide">
-                <span>Anything else? (optional)</span>
-                <textarea name="notes" rows={3} placeholder="Celebrating something, need accessible cabins, want a balcony…" />
-              </label>
-            </fieldset>
-            <Honeypot />
 
             <div className="form__footer">
               <p className="form__note">
-                Every booking is made by hand after a personal review. We'll never charge you without
-                your approval.
+                We only ask for your email once you find a cruise you like.
+                Nothing is booked without your approval.
               </p>
-              <button className="btn btn--navy" type="submit" disabled={status.state === "sending"}>
-                {status.state === "sending" ? "Sending…" : "Find my cruise"}
+              <button className="btn btn--navy" type="submit">
+                Find my cruise
               </button>
             </div>
-            {status.state === "error" && (
-              <p className="form__error" role="alert">
-                {status.message}
-              </p>
-            )}
           </form>
-        )}
       </div>
     </section>
   );
@@ -241,7 +256,11 @@ function HowItWorks() {
     },
   ];
   return (
-    <section className="section section--tint" id="how" aria-labelledby="how-title">
+    <section
+      className="section section--tint"
+      id="how"
+      aria-labelledby="how-title"
+    >
       <div className="wrap">
         <div className="section__head">
           <p className="eyebrow">How it works</p>
@@ -327,14 +346,19 @@ function Contact() {
   }
 
   return (
-    <section className="section section--navy" id="contact" aria-labelledby="contact-title">
+    <section
+      className="section section--navy"
+      id="contact"
+      aria-labelledby="contact-title"
+    >
       <div className="wrap contact">
         <div className="contact__intro">
           <p className="eyebrow eyebrow--gold">Personal help</p>
           <h2 id="contact-title">Rather talk it through?</h2>
           <p>
-            Not sure where to start, planning a group trip, or celebrating something special? Tell us
-            a little about it and we'll get back to you personally.
+            Not sure where to start, planning a group trip, or celebrating
+            something special? Tell us a little about it and we'll get back to
+            you personally.
           </p>
         </div>
 
@@ -347,9 +371,25 @@ function Contact() {
         ) : (
           <form className="card" onSubmit={onSubmit}>
             <div className="grid grid--2">
-              <Field label="Your name" name="name" autoComplete="name" required />
-              <Field label="Email" name="email" type="email" autoComplete="email" required />
-              <Field label="Phone (optional)" name="phone" type="tel" autoComplete="tel" />
+              <Field
+                label="Your name"
+                name="name"
+                autoComplete="name"
+                required
+              />
+              <Field
+                label="Email"
+                name="email"
+                type="email"
+                autoComplete="email"
+                required
+              />
+              <Field
+                label="Phone (optional)"
+                name="phone"
+                type="tel"
+                autoComplete="tel"
+              />
               <label className="field">
                 <span>Best way to reach you</span>
                 <select name="contactPreference" defaultValue="Email">
@@ -360,13 +400,22 @@ function Contact() {
               </label>
               <label className="field field--wide">
                 <span>How can we help?</span>
-                <textarea name="message" rows={4} required placeholder="Tell us about your dream cruise…" />
+                <textarea
+                  name="message"
+                  rows={4}
+                  required
+                  placeholder="Tell us about your dream cruise…"
+                />
               </label>
             </div>
             <Honeypot />
             <div className="form__footer">
               <span />
-              <button className="btn btn--navy" type="submit" disabled={status.state === "sending"}>
+              <button
+                className="btn btn--navy"
+                type="submit"
+                disabled={status.state === "sending"}
+              >
                 {status.state === "sending" ? "Sending…" : "Send message"}
               </button>
             </div>
@@ -396,7 +445,15 @@ function Footer() {
   );
 }
 
-function Thanks({ title, text, onReset }: { title: string; text: string; onReset: () => void }) {
+function Thanks({
+  title,
+  text,
+  onReset,
+}: {
+  title: string;
+  text: string;
+  onReset: () => void;
+}) {
   return (
     <div className="card thanks" role="status">
       <h3>{title}</h3>
