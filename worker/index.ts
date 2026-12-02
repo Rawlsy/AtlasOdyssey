@@ -10,15 +10,6 @@ type Bindings = Env & {
   ADMIN_TOKEN?: string;
 };
 
-const DEFAULT_MODEL = "gemini-2.5-flash";
-
-const SYSTEM_PROMPT = `You help travellers discover cruises. Use Google Search to find real, current options that match the request.
-- Suggest 3-5 specific sailings or itineraries: cruise line, ship, route, length, typical departure ports/months, and a rough "from" price when you can find one.
-- Keep it concise: a short bullet list, no preamble.
-- Prices and availability change, so say they are indicative and that an agent will confirm them.
-- If the request isn't about cruises, say you can only help with cruises.
-- End by inviting the user to send an inquiry so an agent can check availability and book.`;
-
 const app = new Hono<{ Bindings: Bindings }>();
 
 app.get("/api/", (c) =>
@@ -29,38 +20,121 @@ app.get("/api/", (c) =>
   }),
 );
 
+// ---------------------------------------------------------------------------
+// Live cruise search: Gemini with Google Search grounding.
+// ---------------------------------------------------------------------------
+const DEFAULT_MODEL = "gemini-2.5-flash";
+
+const SEARCH_PROMPT = `You are a cruise research assistant. Use Google Search to find real, currently bookable cruise sailings that match the traveller's preferences.
+
+Reply with ONLY a JSON array (no prose, no markdown fences) of 3 to 6 objects with exactly these keys:
+- "title": short itinerary name
+- "cruiseLine": string
+- "ship": string
+- "nights": integer
+- "departs": departure port, string
+- "ports": array of the main ports of call, strings
+- "departureMonth": e.g. "March 2027"
+- "from": lowest per-person fare in USD as an integer, or null if you could not find one
+- "highlight": one sentence on why it suits this traveller
+- "url": the page you found it on, or null
+
+Only include sailings you actually found. Never invent ships, dates or prices. If nothing matches, reply [].`;
+
 type GeminiResponse = {
-  candidates?: {
-    content?: { parts?: { text?: string }[] };
-    groundingMetadata?: {
-      groundingChunks?: { web?: { uri?: string; title?: string } }[];
-    };
-  }[];
+  candidates?: { content?: { parts?: { text?: string }[] } }[];
   error?: { message?: string };
 };
 
+type LiveCruise = {
+  id: string;
+  title: string;
+  cruiseLine: string;
+  ship: string;
+  nights: number;
+  departs: string;
+  ports: string[];
+  departureMonth: string;
+  from: number | null;
+  highlight: string;
+  url: string | null;
+};
+
+function parseCruises(text: string): LiveCruise[] {
+  // The model sometimes wraps JSON in fences or adds a sentence around it.
+  const start = text.indexOf("[");
+  const end = text.lastIndexOf("]");
+  if (start < 0 || end <= start) return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+
+  const out: LiveCruise[] = [];
+  for (const r of raw.slice(0, 6)) {
+    const o = (r ?? {}) as Record<string, unknown>;
+    const title = str(o.title, 120);
+    const cruiseLine = str(o.cruiseLine, 80);
+    if (!title || !cruiseLine) continue;
+    const nights = Math.round(Number(o.nights));
+    const from = Math.round(Number(o.from));
+    const url = str(o.url, 500);
+    out.push({
+      id: crypto.randomUUID(),
+      title,
+      cruiseLine,
+      ship: str(o.ship, 80),
+      nights: nights > 0 && nights < 400 ? nights : 0,
+      departs: str(o.departs, 80),
+      ports: Array.isArray(o.ports)
+        ? o.ports.slice(0, 8).map((p) => str(p, 60)).filter(Boolean)
+        : [],
+      departureMonth: str(o.departureMonth, 40),
+      from: from > 0 && from < 1_000_000 ? from : null,
+      highlight: str(o.highlight, 240),
+      // Only pass through real web links.
+      url: /^https?:\/\//i.test(url) ? url : null,
+    });
+  }
+  return out;
+}
+
 app.post("/api/search", async (c) => {
   if (!c.env.GEMINI_API_KEY) {
-    return c.json({ error: "Search isn't configured yet." }, 503);
+    return c.json({ error: "Live search isn't configured." }, 503);
   }
-  const body = await c.req.json<{ query?: unknown }>().catch(() => null);
-  const query = typeof body?.query === "string" ? body.query.trim() : "";
-  if (query.length < 3 || query.length > 500) {
-    return c.json({ error: "Please describe the cruise you're after." }, 400);
-  }
+  const body = (await c.req.json().catch(() => null)) as { preferences?: unknown } | null;
+  const prefs = (body?.preferences ?? {}) as Record<string, unknown>;
+  const wants = (
+    [
+      ["Destination", "destination"],
+      ["Departing around", "month"],
+      ["Length", "length"],
+      ["Guests", "guests"],
+      ["Budget", "budget"],
+      ["Preferred cruise line", "cruiseLine"],
+    ] as const
+  )
+    .map(([label, key]) => [label, str(prefs[key], MAX.field)] as const)
+    .filter(([, v]) => v)
+    .map(([label, v]) => `${label}: ${v}`);
 
-  const model = c.env.GEMINI_MODEL || DEFAULT_MODEL;
   const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+    `https://generativelanguage.googleapis.com/v1beta/models/${c.env.GEMINI_MODEL || DEFAULT_MODEL}:generateContent`,
     {
       method: "POST",
-      headers: {
-        "content-type": "application/json",
-        "x-goog-api-key": c.env.GEMINI_API_KEY,
-      },
+      headers: { "content-type": "application/json", "x-goog-api-key": c.env.GEMINI_API_KEY },
       body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SYSTEM_PROMPT }] },
-        contents: [{ role: "user", parts: [{ text: query }] }],
+        systemInstruction: { parts: [{ text: SEARCH_PROMPT }] },
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: wants.length ? wants.join("\n") : "Any popular cruise, any destination." }],
+          },
+        ],
         tools: [{ google_search: {} }],
       }),
     },
@@ -68,77 +142,116 @@ app.post("/api/search", async (c) => {
   const data = (await res.json().catch(() => ({}))) as GeminiResponse;
   if (!res.ok) {
     console.error("Gemini error", res.status, data.error?.message);
-    return c.json({ error: "Search is unavailable right now." }, 502);
+    return c.json({ error: "Live search is unavailable right now." }, 502);
   }
-
-  const candidate = data.candidates?.[0];
-  const answer = (candidate?.content?.parts ?? [])
-    .map((p) => p.text ?? "")
-    .join("")
-    .trim();
-  if (!answer) return c.json({ error: "No results, try rewording." }, 502);
-
-  const seen = new Set<string>();
-  const sources = (candidate?.groundingMetadata?.groundingChunks ?? [])
-    .map((chunk) => chunk.web)
-    .filter((w): w is { uri: string; title?: string } => !!w?.uri)
-    .filter((w) => !seen.has(w.uri) && !!seen.add(w.uri))
-    .slice(0, 6)
-    .map((w) => ({ url: w.uri, title: w.title ?? w.uri }));
-
-  return c.json({ answer, sources });
+  const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+  return c.json({ cruises: parseCruises(text) });
 });
 
-const EMAIL_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
-const str = (v: unknown, max: number) =>
-  typeof v === "string" ? v.trim().slice(0, max) : "";
+// Every cruise request comes through here. Nothing is ever booked automatically:
+// each inquiry is a request for the owner to review and book by hand.
+type InquiryKind = "search" | "help";
 
-app.post("/api/inquiry", async (c) => {
-  const b = await c.req.json<Record<string, unknown>>().catch(() => null);
-  if (!b) return c.json({ error: "Invalid request." }, 400);
+// Created on first use; Workers Builds only runs `wrangler deploy`, not D1 migrations.
+const INQUIRIES_SCHEMA = `CREATE TABLE IF NOT EXISTS cruise_inquiries (
+  id TEXT PRIMARY KEY,
+  received_at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT,
+  contact_preference TEXT,
+  message TEXT,
+  destination TEXT,
+  month TEXT,
+  length TEXT,
+  guests TEXT,
+  budget TEXT,
+  cruise_line TEXT
+)`;
 
-  // Honeypot: real visitors never fill this hidden field.
-  if (str(b.website, 100)) return c.json({ ok: true });
+const MAX = { name: 120, email: 200, phone: 40, message: 4000, field: 120 };
 
-  const name = str(b.name, 120);
-  const email = str(b.email, 200);
-  if (!name || !EMAIL_RE.test(email)) {
-    return c.json({ error: "Name and a valid email are required." }, 400);
+function str(v: unknown, max: number): string {
+  return typeof v === "string" ? v.trim().slice(0, max) : "";
+}
+
+app.post("/api/inquiries", async (c) => {
+  let body: Record<string, unknown>;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid request." }, 400);
   }
 
-  await c.env.DB.prepare(
-    `CREATE TABLE IF NOT EXISTS inquiries (
-       id INTEGER PRIMARY KEY AUTOINCREMENT,
-       created_at TEXT NOT NULL,
-       name TEXT NOT NULL,
-       email TEXT NOT NULL,
-       phone TEXT,
-       travelers TEXT,
-       travel_dates TEXT,
-       message TEXT,
-       search_query TEXT,
-       ai_answer TEXT
-     )`,
-  ).run();
-  await c.env.DB.prepare(
-    `INSERT INTO inquiries
-       (created_at, name, email, phone, travelers, travel_dates, message, search_query, ai_answer)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(
-      new Date().toISOString(),
-      name,
-      email,
-      str(b.phone, 60),
-      str(b.travelers, 60),
-      str(b.travelDates, 120),
-      str(b.message, 4000),
-      str(b.searchQuery, 500),
-      str(b.aiAnswer, 8000),
-    )
-    .run();
+  // Honeypot field: real visitors never fill it in.
+  if (str(body.website, 200)) return c.json({ ok: true });
 
-  return c.json({ ok: true });
+  const kind = body.kind as InquiryKind;
+  if (kind !== "search" && kind !== "help") {
+    return c.json({ error: "Invalid request." }, 400);
+  }
+
+  const name = str(body.name, MAX.name);
+  const email = str(body.email, MAX.email);
+  if (!name) return c.json({ error: "Please tell us your name." }, 400);
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return c.json({ error: "Please enter a valid email address." }, 400);
+  }
+
+  const prefs = (body.preferences ?? {}) as Record<string, unknown>;
+  const inquiry = {
+    id: crypto.randomUUID(),
+    receivedAt: new Date().toISOString(),
+    kind,
+    name,
+    email,
+    phone: str(body.phone, MAX.phone),
+    contactPreference: str(body.contactPreference, MAX.field),
+    message: str(body.message, MAX.message),
+    preferences: {
+      destination: str(prefs.destination, MAX.field),
+      month: str(prefs.month, MAX.field),
+      length: str(prefs.length, MAX.field),
+      guests: str(prefs.guests, MAX.field),
+      budget: str(prefs.budget, MAX.field),
+      cruiseLine: str(prefs.cruiseLine, MAX.field),
+    },
+  };
+
+  // Always log first: Workers Logs is the safety net if the database write fails.
+  console.log(JSON.stringify({ event: "inquiry", ...inquiry }));
+
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(INQUIRIES_SCHEMA),
+      c.env.DB.prepare(
+        `INSERT INTO cruise_inquiries
+           (id, received_at, kind, name, email, phone, contact_preference, message,
+            destination, month, length, guests, budget, cruise_line)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        inquiry.id,
+        inquiry.receivedAt,
+        inquiry.kind,
+        inquiry.name,
+        inquiry.email,
+        inquiry.phone,
+        inquiry.contactPreference,
+        inquiry.message,
+        inquiry.preferences.destination,
+        inquiry.preferences.month,
+        inquiry.preferences.length,
+        inquiry.preferences.guests,
+        inquiry.preferences.budget,
+        inquiry.preferences.cruiseLine,
+      ),
+    ]);
+  } catch (err) {
+    console.error("Failed to store inquiry", inquiry.id, err);
+  }
+
+  return c.json({ ok: true, id: inquiry.id });
 });
 
 // Read inquiries: GET /api/inquiries with `Authorization: Bearer <ADMIN_TOKEN>`.
@@ -147,12 +260,9 @@ app.get("/api/inquiries", async (c) => {
   if (!token || c.req.header("authorization") !== `Bearer ${token}`) {
     return c.json({ error: "Unauthorized" }, 401);
   }
-  const exists = await c.env.DB.prepare(
-    "SELECT 1 FROM sqlite_master WHERE type='table' AND name='inquiries'",
-  ).first();
-  if (!exists) return c.json({ inquiries: [] });
+  await c.env.DB.prepare(INQUIRIES_SCHEMA).run();
   const { results } = await c.env.DB.prepare(
-    "SELECT * FROM inquiries ORDER BY id DESC LIMIT 200",
+    "SELECT * FROM cruise_inquiries ORDER BY received_at DESC LIMIT 200",
   ).all();
   return c.json({ inquiries: results });
 });

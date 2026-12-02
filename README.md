@@ -21,11 +21,21 @@ npm run build
 Everything except `/api/*` is served as a static asset (unknown paths fall back to
 `index.html`). `/api/*` goes to `worker/index.ts`.
 
-## Cruise search and inquiries
+## Inquiries
 
-- `POST /api/search` asks Gemini (with Google Search grounding) for cruise options.
-- `POST /api/inquiry` saves a visitor's inquiry, plus the search they ran, to D1.
-- `GET /api/inquiries` lists saved inquiries (`Authorization: Bearer <ADMIN_TOKEN>`).
+The homepage has two forms, the cruise finder and the "get help" form. Both POST to
+`/api/inquiries`. Nothing is ever booked automatically: every inquiry is a request for
+the owner to review and book personally. Each inquiry is logged to Workers Logs
+(`"event":"inquiry"`) and stored in D1. Emailing a notification is still to do.
+
+Read stored inquiries with `GET /api/inquiries` and `Authorization: Bearer <ADMIN_TOKEN>`.
+
+## Live cruise search
+
+The results page calls `POST /api/search`, which asks Gemini (with Google Search
+grounding) for current sailings matching the visitor's preferences. If search isn't
+configured, fails, or finds nothing, the page falls back to the sample sailings in
+`src/sailings.ts`.
 
 Secrets (copy `.dev.vars.example` to `.dev.vars` locally, or use `wrangler secret put`):
 `GEMINI_API_KEY` (from <https://aistudio.google.com/apikey>) and `ADMIN_TOKEN`.
