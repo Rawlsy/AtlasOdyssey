@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react";
 import {
   BUDGETS,
   LENGTHS,
@@ -10,6 +10,47 @@ import { suggestSailings, type Match } from "./sailings";
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
+// Live results from the Gemini-backed /api/search, shaped like the sample sailings so
+// the same cards (and the same inquiry form) work for both.
+type LiveCruise = {
+  id: string;
+  title: string;
+  cruiseLine: string;
+  ship: string;
+  nights: number;
+  departs: string;
+  ports: string[];
+  departureMonth: string;
+  from: number | null;
+  highlight: string;
+  url: string | null;
+};
+
+type Live = { state: "loading" } | { state: "ok"; matches: Match[] } | { state: "fallback" };
+
+function toMatch(c: LiveCruise, destination: string): Match {
+  return {
+    sailing: {
+      id: c.id,
+      title: c.title,
+      destination,
+      cruiseLine: c.cruiseLine,
+      ship: c.ship,
+      nights: c.nights,
+      departs: c.departs,
+      ports: c.ports,
+      monthOffset: 0,
+      from: c.from ?? 0,
+      highlight: c.highlight,
+      sourceUrl: c.url ?? undefined,
+    },
+    departureMonth: c.departureMonth,
+    score: 0,
+    reasons: [],
+    misses: [],
+  };
+}
+
 export default function Results({
   prefs,
   onBack,
@@ -17,13 +58,43 @@ export default function Results({
   prefs: Preferences;
   onBack: () => void;
 }) {
-  const matches = suggestSailings(prefs, BUDGETS, LENGTHS);
+  const sample = useMemo(() => suggestSailings(prefs, BUDGETS, LENGTHS), [prefs]);
+  const [live, setLive] = useState<Live>({ state: "loading" });
+  const matches = live.state === "ok" ? live.matches : sample;
   const heading = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: "instant" });
     heading.current?.focus({ preventScroll: true });
   }, []);
+
+  // Ask Gemini for real, current sailings. If search isn't configured, fails, or finds
+  // nothing, fall back to the sample sailings so the page is never empty.
+  useEffect(() => {
+    const controller = new AbortController();
+    setLive({ state: "loading" });
+    fetch("/api/search", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ preferences: prefs }),
+      signal: controller.signal,
+    })
+      .then((res) => {
+        if (!res.ok) throw new Error(String(res.status));
+        return res.json() as Promise<{ cruises: LiveCruise[] }>;
+      })
+      .then((data) =>
+        setLive(
+          data.cruises.length
+            ? { state: "ok", matches: data.cruises.map((c) => toMatch(c, prefs.destination)) }
+            : { state: "fallback" },
+        ),
+      )
+      .catch((err) => {
+        if (err?.name !== "AbortError") setLive({ state: "fallback" });
+      });
+    return () => controller.abort();
+  }, [prefs]);
 
   const chips = [
     prefs.destination || "Anywhere",
@@ -44,7 +115,11 @@ export default function Results({
         <div className="section__head">
           <p className="eyebrow">Suggested for you</p>
           <h2 id="results-title" ref={heading} tabIndex={-1}>
-            {matches.length ? "Your suggested cruises" : "We'll find something for you"}
+            {live.state === "loading"
+              ? "Searching for cruises…"
+              : matches.length
+                ? "Your suggested cruises"
+                : "We'll find something for you"}
           </h2>
           <p className="section__lede">
             Found one you like? Tell us where to send it and we'll check the best fare and
@@ -57,7 +132,18 @@ export default function Results({
           </ul>
         </div>
 
-        {matches.length === 0 ? (
+        {live.state === "fallback" && matches.length > 0 && (
+          <p className="results__note" role="status">
+            Live search isn't available right now, so these are some of our featured sailings
+            instead.
+          </p>
+        )}
+
+        {live.state === "loading" ? (
+          <p className="results__note" role="status">
+            Checking current sailings. This can take 10 to 20 seconds.
+          </p>
+        ) : matches.length === 0 ? (
           <div className="card thanks">
             <h3>No exact matches yet</h3>
             <p>
@@ -77,6 +163,7 @@ export default function Results({
         )}
 
         <p className="results__note">
+          {live.state === "ok" && "These come from a live web search and may be out of date. "}
           Fares are "from" prices per person for two sharing a cabin and can change. Nothing is
           booked until you approve it, and we confirm the exact price and cabin before you pay.
         </p>
@@ -113,7 +200,9 @@ function ResultCard({
         website: String(form.get("website") ?? ""),
         message:
           `Interested in: ${s.title} (${s.cruiseLine}, ${s.ship}, ${s.nights} nights, ` +
-          `departs ${s.departs}, ${match.departureMonth}, from ${money(s.from)} pp)` +
+          `departs ${s.departs}, ${match.departureMonth}, ` +
+          `${s.from > 0 ? `from ${money(s.from)} pp` : "price not found"})` +
+          (s.sourceUrl ? `\nSource: ${s.sourceUrl}` : "") +
           (note ? `\n\n${note}` : ""),
         preferences: prefs,
       }),
@@ -129,10 +218,23 @@ function ResultCard({
         </p>
         <h3>{s.title}</h3>
         <p className="result__meta">
-          {s.nights} nights · departs {s.departs}, {match.departureMonth}
+          {[
+            s.nights > 0 && `${s.nights} nights`,
+            s.departs && `departs ${s.departs}`,
+            match.departureMonth,
+          ]
+            .filter(Boolean)
+            .join(" · ")}
         </p>
-        <p className="result__ports">{s.ports.join(" → ")}</p>
+        {s.ports.length > 0 && <p className="result__ports">{s.ports.join(" → ")}</p>}
         <p className="result__highlight">{s.highlight}</p>
+        {s.sourceUrl && (
+          <p className="result__highlight">
+            <a href={s.sourceUrl} target="_blank" rel="noreferrer noopener">
+              View source
+            </a>
+          </p>
+        )}
         <ul className="result__tags">
           {match.reasons.map((r) => (
             <li key={r} className="tag tag--ok">
@@ -147,10 +249,16 @@ function ResultCard({
         </ul>
       </div>
       <div className="result__side">
-        <p className="result__from">from</p>
-        <p className="result__price">{money(s.from)}</p>
-        <p className="result__pp">per person</p>
-        {guests > 1 && (
+        {s.from > 0 ? (
+          <>
+            <p className="result__from">from</p>
+            <p className="result__price">{money(s.from)}</p>
+            <p className="result__pp">per person</p>
+          </>
+        ) : (
+          <p className="result__from">Ask us for a price</p>
+        )}
+        {s.from > 0 && guests > 1 && (
           <p className="result__total">
             ≈ {money(s.from * guests)} for {guests}
           </p>
