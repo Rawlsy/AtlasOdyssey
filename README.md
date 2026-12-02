@@ -21,6 +21,16 @@ npm run build
 Everything except `/api/*` is served as a static asset (unknown paths fall back to
 `index.html`). `/api/*` goes to `worker/index.ts`.
 
+## Cruise search and inquiries
+
+- `POST /api/search` asks Gemini (with Google Search grounding) for cruise options.
+- `POST /api/inquiry` saves a visitor's inquiry, plus the search they ran, to D1.
+- `GET /api/inquiries` lists saved inquiries (`Authorization: Bearer <ADMIN_TOKEN>`).
+
+Secrets (copy `.dev.vars.example` to `.dev.vars` locally, or use `wrangler secret put`):
+`GEMINI_API_KEY` (from <https://aistudio.google.com/apikey>) and `ADMIN_TOKEN`.
+The model defaults to `gemini-2.5-flash`; override with a `GEMINI_MODEL` var.
+
 ## Deploy
 
 ```bash
