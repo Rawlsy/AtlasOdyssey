@@ -39,7 +39,7 @@ configured, fails, or finds nothing, the page falls back to the sample sailings 
 
 Secrets (copy `.dev.vars.example` to `.dev.vars` locally, or use `wrangler secret put`):
 `GEMINI_API_KEY` (from <https://aistudio.google.com/apikey>) and `ADMIN_TOKEN`.
-The model defaults to `gemini-2.5-flash`; override with a `GEMINI_MODEL` var.
+The model defaults to `gemini-3.8-flash`; override with a `GEMINI_MODEL` var.
 
 ## Deploy
 

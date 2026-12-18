@@ -23,7 +23,8 @@ app.get("/api/", (c) =>
 // ---------------------------------------------------------------------------
 // Live cruise search: Gemini with Google Search grounding.
 // ---------------------------------------------------------------------------
-const DEFAULT_MODEL = "gemini-2.5-flash";
+// gemini-2.5-flash was shut down on Dec 1, 2026. Grounding with Google Search needs a paid-tier key.
+const DEFAULT_MODEL = "gemini-3.8-flash";
 
 const SEARCH_PROMPT = `You are a cruise research assistant. Use Google Search to find real, currently bookable cruise sailings that match the traveller's preferences.
 
