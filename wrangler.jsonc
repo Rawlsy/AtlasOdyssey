@@ -14,6 +14,9 @@
   // Inquiries from the site are stored in D1. Wrangler auto-provisions the database
   // on deploy when no resource ID is given.
   "d1_databases": [{ "binding": "DB" }],
+  // Workers Builds runs `wrangler preview` for non-production branches, which refuses to
+  // run without this block. It can be empty: everything else is inherited from above.
+  "previews": {},
   // Optional override; defaults to the model set in worker/index.ts.
   // "vars": { "GEMINI_MODEL": "gemini-2.5-flash" },
   //
