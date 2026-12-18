@@ -143,7 +143,15 @@ app.post("/api/search", async (c) => {
   const data = (await res.json().catch(() => ({}))) as GeminiResponse;
   if (!res.ok) {
     console.error("Gemini error", res.status, data.error?.message);
-    return c.json({ error: "Live search is unavailable right now." }, 502);
+    // `detail` is Google's own status and message (never the key). It makes setup
+    // problems such as a retired model or a missing billing plan diagnosable.
+    return c.json(
+      {
+        error: "Live search is unavailable right now.",
+        detail: `${res.status}: ${(data.error?.message ?? "no message").slice(0, 300)}`,
+      },
+      502,
+    );
   }
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
   return c.json({ cruises: parseCruises(text) });
