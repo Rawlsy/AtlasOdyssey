@@ -8,6 +8,9 @@ type Bindings = Env & {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   ADMIN_TOKEN?: string;
+  // Spending guards, as plain-text vars. Both fall back to the defaults below.
+  SEARCH_MONTHLY_CAP?: string;
+  SEARCH_HOURLY_PER_IP?: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
@@ -24,11 +27,22 @@ app.get("/api/", (c) =>
 // Live cruise search: Gemini with Google Search grounding.
 // ---------------------------------------------------------------------------
 // gemini-2.5-flash was shut down on Dec 1, 2026. Grounding with Google Search needs a paid-tier key.
-const DEFAULT_MODEL = "gemini-3.8-flash";
+// Flash-Lite is the cheapest stable model that supports grounding; extracting a few
+// sailings from search results doesn't need a bigger one.
+const DEFAULT_MODEL = "gemini-3.5-flash-lite";
+
+// Spending guards. Every search that reaches Google costs money, so each one first
+// takes a slot from a monthly budget and from a per-visitor hourly budget. Repeat
+// searches are answered from a cache and cost nothing.
+const DEFAULT_MONTHLY_CAP = 500;
+const DEFAULT_HOURLY_PER_IP = 5;
+const CACHE_TTL_SECONDS = 24 * 60 * 60;
+// Hard ceiling on one reply (thinking tokens included), so one call has a bounded cost.
+const MAX_OUTPUT_TOKENS = 2048;
 
 const SEARCH_PROMPT = `You are a cruise research assistant. Use Google Search to find real, currently bookable cruise sailings that match the traveller's preferences.
 
-Reply with ONLY a JSON array (no prose, no markdown fences) of 3 to 6 objects with exactly these keys:
+Reply with ONLY a JSON array (no prose, no markdown fences) of 3 to 5 objects with exactly these keys:
 - "title": short itinerary name
 - "cruiseLine": string
 - "ship": string
@@ -43,7 +57,11 @@ Reply with ONLY a JSON array (no prose, no markdown fences) of 3 to 6 objects wi
 Only include sailings you actually found. Never invent ships, dates or prices. If nothing matches, reply [].`;
 
 type GeminiResponse = {
-  candidates?: { content?: { parts?: { text?: string }[] } }[];
+  candidates?: {
+    content?: { parts?: { text?: string }[] };
+    groundingMetadata?: { webSearchQueries?: string[] };
+  }[];
+  usageMetadata?: unknown;
   error?: { message?: string };
 };
 
@@ -103,46 +121,141 @@ function parseCruises(text: string): LiveCruise[] {
   return out;
 }
 
+// Created on first use, like the inquiries table.
+let searchTablesReady = false;
+async function ensureSearchTables(db: D1Database) {
+  if (searchTablesReady) return;
+  await db.batch([
+    db.prepare(
+      "CREATE TABLE IF NOT EXISTS search_cache (key TEXT PRIMARY KEY, created_at INTEGER NOT NULL, cruises TEXT NOT NULL)",
+    ),
+    db.prepare(
+      "CREATE TABLE IF NOT EXISTS search_limits (bucket TEXT PRIMARY KEY, count INTEGER NOT NULL)",
+    ),
+  ]);
+  searchTablesReady = true;
+}
+
+// Takes one slot from `bucket` unless it already holds `cap`. One atomic statement, so
+// simultaneous searches can't push the count past the cap.
+async function takeSlot(db: D1Database, bucket: string, cap: number): Promise<boolean> {
+  if (cap < 1) return false;
+  const row = await db
+    .prepare(
+      `INSERT INTO search_limits (bucket, count) VALUES (?, 1)
+       ON CONFLICT(bucket) DO UPDATE SET count = count + 1 WHERE count < ?
+       RETURNING count`,
+    )
+    .bind(bucket, cap)
+    .first();
+  return row !== null;
+}
+
+async function releaseSlot(db: D1Database, bucket: string) {
+  await db
+    .prepare("UPDATE search_limits SET count = count - 1 WHERE bucket = ? AND count > 0")
+    .bind(bucket)
+    .run()
+    .catch(() => {});
+}
+
+const wholeNumber = (v: string | undefined, fallback: number) => {
+  const n = Number(v);
+  return v !== undefined && v !== "" && Number.isInteger(n) && n >= 0 ? n : fallback;
+};
+
+// Visitors are only ever stored as a short hash, never as an IP address.
+async function shortHash(text: string): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
+}
+
 app.post("/api/search", async (c) => {
   if (!c.env.GEMINI_API_KEY) {
     return c.json({ error: "Live search isn't configured." }, 503);
   }
   const body = (await c.req.json().catch(() => null)) as { preferences?: unknown } | null;
   const prefs = (body?.preferences ?? {}) as Record<string, unknown>;
+  // Number of guests doesn't change which sailings exist, so it's left out. That keeps
+  // the cache key (and the prompt) the same for everyone searching the same trip.
   const wants = (
     [
       ["Destination", "destination"],
       ["Departing around", "month"],
       ["Length", "length"],
-      ["Guests", "guests"],
       ["Budget", "budget"],
       ["Preferred cruise line", "cruiseLine"],
     ] as const
   )
     .map(([label, key]) => [label, str(prefs[key], MAX.field)] as const)
-    .filter(([, v]) => v)
-    .map(([label, v]) => `${label}: ${v}`);
+    .filter(([, v]) => v);
+  const cacheKey = wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any";
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${c.env.GEMINI_MODEL || DEFAULT_MODEL}:generateContent`,
-    {
-      method: "POST",
-      headers: { "content-type": "application/json", "x-goog-api-key": c.env.GEMINI_API_KEY },
-      body: JSON.stringify({
-        systemInstruction: { parts: [{ text: SEARCH_PROMPT }] },
-        contents: [
-          {
-            role: "user",
-            parts: [{ text: wants.length ? wants.join("\n") : "Any popular cruise, any destination." }],
-          },
-        ],
-        tools: [{ google_search: {} }],
-      }),
-    },
-  );
+  const db = c.env.DB;
+  const now = new Date();
+  const monthBucket = `month:${now.toISOString().slice(0, 7)}`;
+  const ipBucket = `ip:${await shortHash(c.req.header("cf-connecting-ip") ?? "unknown")}:${now.toISOString().slice(0, 13)}`;
+
+  // Cache first: a repeated search costs nothing and uses no budget.
+  // Any database failure below stops the search instead of letting it run unmetered.
+  try {
+    await ensureSearchTables(db);
+    const hit = await db
+      .prepare("SELECT cruises FROM search_cache WHERE key = ? AND created_at > ?")
+      .bind(cacheKey, Math.floor(now.getTime() / 1000) - CACHE_TTL_SECONDS)
+      .first<{ cruises: string }>();
+    if (hit) return c.json({ cruises: JSON.parse(hit.cruises) as LiveCruise[], cached: true });
+
+    const hourlyCap = wholeNumber(c.env.SEARCH_HOURLY_PER_IP, DEFAULT_HOURLY_PER_IP);
+    if (!(await takeSlot(db, ipBucket, hourlyCap))) {
+      return c.json({ error: "Too many searches. Please try again later." }, 429);
+    }
+    const monthlyCap = wholeNumber(c.env.SEARCH_MONTHLY_CAP, DEFAULT_MONTHLY_CAP);
+    if (!(await takeSlot(db, monthBucket, monthlyCap))) {
+      await releaseSlot(db, ipBucket);
+      return c.json({ error: "Live search has reached its monthly limit." }, 429);
+    }
+  } catch (err) {
+    console.error("Search guard failed", err);
+    return c.json({ error: "Live search is unavailable right now." }, 503);
+  }
+
+  const model = c.env.GEMINI_MODEL || DEFAULT_MODEL;
+  const url = `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`;
+  const init: RequestInit = {
+    method: "POST",
+    headers: { "content-type": "application/json", "x-goog-api-key": c.env.GEMINI_API_KEY },
+    body: JSON.stringify({
+      systemInstruction: { parts: [{ text: SEARCH_PROMPT }] },
+      contents: [
+        {
+          role: "user",
+          parts: [
+            {
+              text: wants.length
+                ? wants.map(([label, v]) => `${label}: ${v}`).join("\n")
+                : "Any popular cruise, any destination.",
+            },
+          ],
+        },
+      ],
+      tools: [{ google_search: {} }],
+      generationConfig: { maxOutputTokens: MAX_OUTPUT_TOKENS },
+    }),
+  };
+
+  let res = await fetch(url, init);
+  if (res.status === 500 || res.status === 503) {
+    // Google sometimes reports a brief overload; one retry is usually enough.
+    await res.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    res = await fetch(url, init);
+  }
   const data = (await res.json().catch(() => ({}))) as GeminiResponse;
   if (!res.ok) {
     console.error("Gemini error", res.status, data.error?.message);
+    // A failed request isn't billed, so give the budget slots back.
+    await Promise.all([releaseSlot(db, ipBucket), releaseSlot(db, monthBucket)]);
     // `detail` is Google's own status and message (never the key). It makes setup
     // problems such as a retired model or a missing billing plan diagnosable.
     return c.json(
@@ -153,8 +266,27 @@ app.post("/api/search", async (c) => {
       502,
     );
   }
+
+  // Logged so the real per-search cost can be read from Workers Logs.
+  console.log(
+    JSON.stringify({
+      event: "search_usage",
+      model,
+      usage: data.usageMetadata,
+      searchQueries: data.candidates?.[0]?.groundingMetadata?.webSearchQueries,
+    }),
+  );
+
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
-  return c.json({ cruises: parseCruises(text) });
+  const cruises = parseCruises(text);
+  if (cruises.length > 0) {
+    await db
+      .prepare("INSERT OR REPLACE INTO search_cache (key, created_at, cruises) VALUES (?, ?, ?)")
+      .bind(cacheKey, Math.floor(Date.now() / 1000), JSON.stringify(cruises))
+      .run()
+      .catch((err) => console.error("Cache write failed", err));
+  }
+  return c.json({ cruises });
 });
 
 // Every cruise request comes through here. Nothing is ever booked automatically:
