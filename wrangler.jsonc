@@ -18,7 +18,7 @@
   // run without this block. It can be empty: everything else is inherited from above.
   "previews": {},
   // Optional override; defaults to the model set in worker/index.ts.
-  // "vars": { "GEMINI_MODEL": "gemini-2.5-flash" },
+  // "vars": { "GEMINI_MODEL": "gemini-3.8-flash" },
   //
   // Secrets (set with `wrangler secret put`, or in .dev.vars locally):
   //   GEMINI_API_KEY  required, from https://aistudio.google.com/apikey
