@@ -25,8 +25,21 @@ Everything except `/api/*` is served as a static asset (unknown paths fall back 
 
 The homepage has two forms, the cruise finder and the "get help" form. Both POST to
 `/api/inquiries`. Nothing is ever booked automatically: every inquiry is a request for
-the owner to review and book personally. For now inquiries are only written to Workers
-Logs (`"event":"inquiry"`); storing them and emailing a notification is still to do.
+the owner to review and book personally. Each inquiry is logged to Workers Logs
+(`"event":"inquiry"`) and stored in D1. Emailing a notification is still to do.
+
+Read stored inquiries with `GET /api/inquiries` and `Authorization: Bearer <ADMIN_TOKEN>`.
+
+## Live cruise search
+
+The results page calls `POST /api/search`, which asks Gemini (with Google Search
+grounding) for current sailings matching the visitor's preferences. If search isn't
+configured, fails, or finds nothing, the page falls back to the sample sailings in
+`src/sailings.ts`.
+
+Secrets (copy `.dev.vars.example` to `.dev.vars` locally, or use `wrangler secret put`):
+`GEMINI_API_KEY` (from <https://aistudio.google.com/apikey>) and `ADMIN_TOKEN`.
+The model defaults to `gemini-2.5-flash`; override with a `GEMINI_MODEL` var.
 
 ## Deploy
 

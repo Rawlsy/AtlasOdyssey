@@ -2,7 +2,15 @@ import { Hono } from "hono";
 
 // Cloudflare Worker entry. Requests to /api/* land here (see `run_worker_first`
 // in wrangler.jsonc); every other request is served as a static asset.
-const app = new Hono<{ Bindings: Env }>();
+
+// Secrets and vars aren't in the generated `Env`, so declare them here.
+type Bindings = Env & {
+  GEMINI_API_KEY?: string;
+  GEMINI_MODEL?: string;
+  ADMIN_TOKEN?: string;
+};
+
+const app = new Hono<{ Bindings: Bindings }>();
 
 app.get("/api/", (c) =>
   c.json({
@@ -12,9 +20,155 @@ app.get("/api/", (c) =>
   }),
 );
 
+// ---------------------------------------------------------------------------
+// Live cruise search: Gemini with Google Search grounding.
+// ---------------------------------------------------------------------------
+const DEFAULT_MODEL = "gemini-2.5-flash";
+
+const SEARCH_PROMPT = `You are a cruise research assistant. Use Google Search to find real, currently bookable cruise sailings that match the traveller's preferences.
+
+Reply with ONLY a JSON array (no prose, no markdown fences) of 3 to 6 objects with exactly these keys:
+- "title": short itinerary name
+- "cruiseLine": string
+- "ship": string
+- "nights": integer
+- "departs": departure port, string
+- "ports": array of the main ports of call, strings
+- "departureMonth": e.g. "March 2027"
+- "from": lowest per-person fare in USD as an integer, or null if you could not find one
+- "highlight": one sentence on why it suits this traveller
+- "url": the page you found it on, or null
+
+Only include sailings you actually found. Never invent ships, dates or prices. If nothing matches, reply [].`;
+
+type GeminiResponse = {
+  candidates?: { content?: { parts?: { text?: string }[] } }[];
+  error?: { message?: string };
+};
+
+type LiveCruise = {
+  id: string;
+  title: string;
+  cruiseLine: string;
+  ship: string;
+  nights: number;
+  departs: string;
+  ports: string[];
+  departureMonth: string;
+  from: number | null;
+  highlight: string;
+  url: string | null;
+};
+
+function parseCruises(text: string): LiveCruise[] {
+  // The model sometimes wraps JSON in fences or adds a sentence around it.
+  const start = text.indexOf("[");
+  const end = text.lastIndexOf("]");
+  if (start < 0 || end <= start) return [];
+  let raw: unknown;
+  try {
+    raw = JSON.parse(text.slice(start, end + 1));
+  } catch {
+    return [];
+  }
+  if (!Array.isArray(raw)) return [];
+
+  const out: LiveCruise[] = [];
+  for (const r of raw.slice(0, 6)) {
+    const o = (r ?? {}) as Record<string, unknown>;
+    const title = str(o.title, 120);
+    const cruiseLine = str(o.cruiseLine, 80);
+    if (!title || !cruiseLine) continue;
+    const nights = Math.round(Number(o.nights));
+    const from = Math.round(Number(o.from));
+    const url = str(o.url, 500);
+    out.push({
+      id: crypto.randomUUID(),
+      title,
+      cruiseLine,
+      ship: str(o.ship, 80),
+      nights: nights > 0 && nights < 400 ? nights : 0,
+      departs: str(o.departs, 80),
+      ports: Array.isArray(o.ports)
+        ? o.ports.slice(0, 8).map((p) => str(p, 60)).filter(Boolean)
+        : [],
+      departureMonth: str(o.departureMonth, 40),
+      from: from > 0 && from < 1_000_000 ? from : null,
+      highlight: str(o.highlight, 240),
+      // Only pass through real web links.
+      url: /^https?:\/\//i.test(url) ? url : null,
+    });
+  }
+  return out;
+}
+
+app.post("/api/search", async (c) => {
+  if (!c.env.GEMINI_API_KEY) {
+    return c.json({ error: "Live search isn't configured." }, 503);
+  }
+  const body = (await c.req.json().catch(() => null)) as { preferences?: unknown } | null;
+  const prefs = (body?.preferences ?? {}) as Record<string, unknown>;
+  const wants = (
+    [
+      ["Destination", "destination"],
+      ["Departing around", "month"],
+      ["Length", "length"],
+      ["Guests", "guests"],
+      ["Budget", "budget"],
+      ["Preferred cruise line", "cruiseLine"],
+    ] as const
+  )
+    .map(([label, key]) => [label, str(prefs[key], MAX.field)] as const)
+    .filter(([, v]) => v)
+    .map(([label, v]) => `${label}: ${v}`);
+
+  const res = await fetch(
+    `https://generativelanguage.googleapis.com/v1beta/models/${c.env.GEMINI_MODEL || DEFAULT_MODEL}:generateContent`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json", "x-goog-api-key": c.env.GEMINI_API_KEY },
+      body: JSON.stringify({
+        systemInstruction: { parts: [{ text: SEARCH_PROMPT }] },
+        contents: [
+          {
+            role: "user",
+            parts: [{ text: wants.length ? wants.join("\n") : "Any popular cruise, any destination." }],
+          },
+        ],
+        tools: [{ google_search: {} }],
+      }),
+    },
+  );
+  const data = (await res.json().catch(() => ({}))) as GeminiResponse;
+  if (!res.ok) {
+    console.error("Gemini error", res.status, data.error?.message);
+    return c.json({ error: "Live search is unavailable right now." }, 502);
+  }
+  const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
+  return c.json({ cruises: parseCruises(text) });
+});
+
 // Every cruise request comes through here. Nothing is ever booked automatically:
 // each inquiry is a request for the owner to review and book by hand.
 type InquiryKind = "search" | "help";
+
+// Created on first use; Workers Builds only runs `wrangler deploy`, not D1 migrations.
+const INQUIRIES_SCHEMA = `CREATE TABLE IF NOT EXISTS cruise_inquiries (
+  id TEXT PRIMARY KEY,
+  received_at TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  name TEXT NOT NULL,
+  email TEXT NOT NULL,
+  phone TEXT,
+  contact_preference TEXT,
+  message TEXT,
+  destination TEXT,
+  month TEXT,
+  length TEXT,
+  guests TEXT,
+  budget TEXT,
+  cruise_line TEXT
+)`;
 
 const MAX = { name: 120, email: 200, phone: 40, message: 4000, field: 120 };
 
@@ -65,11 +219,52 @@ app.post("/api/inquiries", async (c) => {
     },
   };
 
-  // TODO(storage): inquiries are only written to Workers Logs for now.
-  // Before launch, store them (e.g. a D1 table) and notify the owner by email.
+  // Always log first: Workers Logs is the safety net if the database write fails.
   console.log(JSON.stringify({ event: "inquiry", ...inquiry }));
 
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(INQUIRIES_SCHEMA),
+      c.env.DB.prepare(
+        `INSERT INTO cruise_inquiries
+           (id, received_at, kind, name, email, phone, contact_preference, message,
+            destination, month, length, guests, budget, cruise_line)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
+        inquiry.id,
+        inquiry.receivedAt,
+        inquiry.kind,
+        inquiry.name,
+        inquiry.email,
+        inquiry.phone,
+        inquiry.contactPreference,
+        inquiry.message,
+        inquiry.preferences.destination,
+        inquiry.preferences.month,
+        inquiry.preferences.length,
+        inquiry.preferences.guests,
+        inquiry.preferences.budget,
+        inquiry.preferences.cruiseLine,
+      ),
+    ]);
+  } catch (err) {
+    console.error("Failed to store inquiry", inquiry.id, err);
+  }
+
   return c.json({ ok: true, id: inquiry.id });
+});
+
+// Read inquiries: GET /api/inquiries with `Authorization: Bearer <ADMIN_TOKEN>`.
+app.get("/api/inquiries", async (c) => {
+  const token = c.env.ADMIN_TOKEN;
+  if (!token || c.req.header("authorization") !== `Bearer ${token}`) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  await c.env.DB.prepare(INQUIRIES_SCHEMA).run();
+  const { results } = await c.env.DB.prepare(
+    "SELECT * FROM cruise_inquiries ORDER BY received_at DESC LIMIT 200",
+  ).all();
+  return c.json({ inquiries: results });
 });
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

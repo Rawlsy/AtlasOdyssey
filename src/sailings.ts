@@ -12,8 +12,9 @@ export type Sailing = {
   departs: string; // port
   ports: string[];
   monthOffset: number; // months from the current month
-  from: number; // USD per person
+  from: number; // USD per person; 0 when a live result had no price
   highlight: string;
+  sourceUrl?: string; // set on live results
 };
 
 export const SAILINGS: Sailing[] = [
