@@ -10,6 +10,7 @@ import {
   type SubmitState,
 } from "./inquiry";
 import Results from "./Results";
+import { SITE } from "./site";
 
 const EMPTY_PREFS: Preferences = {
   destination: "",
@@ -78,20 +79,20 @@ export default function App() {
   );
 }
 
-function Header() {
+export function Header() {
   return (
     <header className="site-header">
       <div className="wrap site-header__inner">
-        <a href="#top" className="brand" aria-label="Atlas Odyssey home">
+        <a href="/#top" className="brand" aria-label="Atlas Odyssey home">
           <img src="/logo-mark.png" alt="" width="44" height="37" />
           <span className="brand__name">
             Atlas <span>Odyssey</span>
           </span>
         </a>
         <nav className="nav" aria-label="Main">
-          <a href="#find">Find a cruise</a>
-          <a href="#how">How it works</a>
-          <a href="#contact" className="nav__cta">
+          <a href="/#find">Find a cruise</a>
+          <a href="/#how">How it works</a>
+          <a href="/#contact" className="nav__cta">
             Get help
           </a>
         </nav>
@@ -431,15 +432,31 @@ function Contact() {
   );
 }
 
-function Footer() {
+export function Footer() {
   return (
     <footer className="site-footer">
       <div className="wrap site-footer__inner">
         <img src="/logo.png" alt="Atlas Odyssey" width="120" height="154" />
-        <p>
-          Personally booked cruises.
-          <br />© {new Date().getFullYear()} Atlas Odyssey
-        </p>
+        <div className="site-footer__text">
+          <p>Personally booked cruises.</p>
+          {(SITE.phone || SITE.email) && (
+            <p className="site-footer__contact">
+              {SITE.phone && (
+                <a href={`tel:${SITE.phone.replace(/[^\d+]/g, "")}`}>{SITE.phone}</a>
+              )}
+              {SITE.phone && SITE.email && <span aria-hidden="true"> · </span>}
+              {SITE.email && <a href={`mailto:${SITE.email}`}>{SITE.email}</a>}
+            </p>
+          )}
+          <p>
+            © {new Date().getFullYear()} {SITE.legalName}
+            {SITE.clia && <> · CLIA #{SITE.clia}</>}
+          </p>
+          <nav className="site-footer__links" aria-label="Legal">
+            <a href="/privacy">Privacy policy</a>
+            <a href="/terms">Booking terms</a>
+          </nav>
+        </div>
       </div>
     </footer>
   );
