@@ -8,6 +8,14 @@ type Bindings = Env & {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   ADMIN_TOKEN?: string;
+  // Inquiry email alerts (optional). SEND_EMAIL is the Email Service binding in
+  // wrangler.jsonc. ALERT_TO is the address that gets the alert: set it as a secret
+  // so it stays out of this public repo, and verify it as a destination address in
+  // Cloudflare (Email Service). ALERT_FROM must be an address on a domain onboarded
+  // to Email Service; it defaults to alerts@atlasodysseytravels.com.
+  SEND_EMAIL?: SendEmail;
+  ALERT_TO?: string;
+  ALERT_FROM?: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
@@ -260,8 +268,64 @@ app.post("/api/inquiries", async (c) => {
     console.error("Failed to store inquiry", inquiry.id, err);
   }
 
+  // Email the owner in the background so the visitor isn't kept waiting.
+  c.executionCtx.waitUntil(sendInquiryAlert(c.env, inquiry));
+
   return c.json({ ok: true, id: inquiry.id });
 });
+
+type Inquiry = {
+  id: string;
+  receivedAt: string;
+  kind: InquiryKind;
+  name: string;
+  email: string;
+  phone: string;
+  contactPreference: string;
+  message: string;
+  preferences: Record<string, string>;
+};
+
+const PREF_LABELS: [string, string][] = [
+  ["destination", "Destination"],
+  ["month", "When"],
+  ["length", "Length"],
+  ["guests", "Guests"],
+  ["budget", "Budget"],
+  ["cruiseLine", "Cruise line"],
+];
+
+async function sendInquiryAlert(env: Bindings, inquiry: Inquiry): Promise<void> {
+  if (!env.SEND_EMAIL || !env.ALERT_TO) return; // Alerts not set up yet.
+
+  const opt = (value: string, label: string) => (value ? `${label}: ${value}` : null);
+  const lines = [
+    inquiry.kind === "help" ? "New help request from the website." : "New cruise request from the website.",
+    "",
+    `Name: ${inquiry.name}`,
+    `Email: ${inquiry.email}`,
+    opt(inquiry.phone, "Phone"),
+    opt(inquiry.contactPreference, "Best way to reach them"),
+    ...PREF_LABELS.map(([key, label]) => opt(inquiry.preferences[key] ?? "", label)),
+    ...(inquiry.message ? ["", "Message:", inquiry.message] : []),
+    "",
+    `Received ${inquiry.receivedAt} (reference ${inquiry.id}).`,
+    "Reply to this email to answer them directly.",
+  ].filter((l): l is string => l !== null);
+
+  try {
+    await env.SEND_EMAIL.send({
+      from: { name: "Atlas Odyssey website", email: env.ALERT_FROM || "alerts@atlasodysseytravels.com" },
+      to: env.ALERT_TO,
+      replyTo: inquiry.email,
+      subject: `New ${inquiry.kind === "help" ? "help request" : "cruise request"} from ${inquiry.name.replace(/\s+/g, " ")}`,
+      text: lines.join("\n"),
+    });
+  } catch (err) {
+    // The inquiry is already logged and stored, so a failed alert loses nothing.
+    console.error("Failed to send inquiry alert", inquiry.id, err);
+  }
+}
 
 // Read inquiries: GET /api/inquiries with `Authorization: Bearer <ADMIN_TOKEN>`.
 app.get("/api/inquiries", async (c) => {
