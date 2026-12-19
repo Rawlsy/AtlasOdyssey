@@ -861,6 +861,11 @@ fieldset {
   color: var(--muted);
   font-size: 0.85rem;
 }
+.result__dates {
+  margin-top: 0.25rem;
+  color: var(--ink, inherit);
+  font-weight: 600;
+}
 .result__price {
   font-family: var(--serif);
   font-size: 2.2rem;

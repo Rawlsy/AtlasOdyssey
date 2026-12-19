@@ -48,7 +48,20 @@ configured, fails, or finds nothing, the page falls back to the sample sailings 
 
 Secrets (copy `.dev.vars.example` to `.dev.vars` locally, or use `wrangler secret put`):
 `GEMINI_API_KEY` (from <https://aistudio.google.com/apikey>) and `ADMIN_TOKEN`.
-The model defaults to `gemini-3.8-flash`; override with a `GEMINI_MODEL` var.
+The model defaults to `gemini-3.5-flash-lite`; override with a `GEMINI_MODEL` var.
+
+Every search that reaches Google costs money, so it is guarded:
+
+- **Cache:** identical searches (same destination, month, length, budget and cruise line)
+  are answered from D1 for 24 hours and cost nothing.
+- **Monthly cap:** `SEARCH_MONTHLY_CAP` searches per calendar month (default 500).
+- **Per-visitor cap:** `SEARCH_HOURLY_PER_IP` searches per hour per visitor (default 5).
+  Visitors are stored only as a short hash.
+- **Output cap:** each reply is limited to 2,048 tokens.
+
+Past a cap, `/api/search` returns 429 and the page shows the sample sailings. Failed
+Google calls give their slot back. Token usage for each search is logged to Workers
+Logs as `"event":"search_usage"`.
 
 ## Deploy
 
