@@ -21,6 +21,8 @@ type LiveCruise = {
   departs: string;
   ports: string[];
   departureMonth: string;
+  sailingDates: string;
+  cabin: string;
   from: number | null;
   highlight: string;
   url: string | null;
@@ -43,6 +45,8 @@ function toMatch(c: LiveCruise, destination: string): Match {
       from: c.from ?? 0,
       highlight: c.highlight,
       sourceUrl: c.url ?? undefined,
+      sailingDates: c.sailingDates,
+      cabin: c.cabin,
     },
     departureMonth: c.departureMonth,
     score: 0,
@@ -200,8 +204,9 @@ function ResultCard({
         website: String(form.get("website") ?? ""),
         message:
           `Interested in: ${s.title} (${s.cruiseLine}, ${s.ship}, ${s.nights} nights, ` +
-          `departs ${s.departs}, ${match.departureMonth}, ` +
-          `${s.from > 0 ? `from ${money(s.from)} pp` : "price not found"})` +
+          `departs ${s.departs}, ${s.sailingDates || match.departureMonth}, ` +
+          `${s.from > 0 ? `from ${money(s.from)} pp` : "price not found"}` +
+          `${s.from > 0 && s.cabin ? ` for ${s.cabin}` : ""})` +
           (s.sourceUrl ? `\nSource: ${s.sourceUrl}` : "") +
           (note ? `\n\n${note}` : ""),
         preferences: prefs,
@@ -257,6 +262,12 @@ function ResultCard({
           </>
         ) : (
           <p className="result__from">Ask us for a price</p>
+        )}
+        {s.sailingDates !== undefined && (s.sailingDates || s.from > 0) && (
+          <p className="result__pp result__dates">
+            {s.sailingDates || "Sailing date to be confirmed"}
+            {s.from > 0 && s.cabin ? ` · ${s.cabin}` : ""}
+          </p>
         )}
         {s.from > 0 && guests > 1 && (
           <p className="result__total">

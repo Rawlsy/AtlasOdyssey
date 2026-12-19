@@ -58,10 +58,13 @@ Reply with ONLY a JSON array (no prose, no markdown fences) of 3 to 5 objects wi
 - "departs": departure port, string
 - "ports": array of the main ports of call, strings
 - "departureMonth": e.g. "March 2027"
-- "from": lowest per-person fare in USD as an integer, or null if you could not find one
+- "sailingDates": the exact dates of the one sailing the price below applies to, e.g. "Jun 21 - Jun 28, 2027", or null if you could not find them
+- "cabin": the cabin category that price is for, e.g. "Interior", or null
+- "from": the per-person fare in USD (integer) for that exact sailing and cabin, or null if you could not find one
 - "highlight": one sentence on why it suits this traveller
 - "url": the page you found it on, or null
 
+The price, sailingDates and cabin must all describe the same sailing. If you cannot tell which dates or cabin a price belongs to, set "from" to null rather than guessing. When several dates are listed, choose the cheapest one in the traveller's requested month.
 Only include sailings you actually found. Never invent ships, dates or prices. If nothing matches, reply [].`;
 
 type GeminiResponse = {
@@ -82,6 +85,8 @@ type LiveCruise = {
   departs: string;
   ports: string[];
   departureMonth: string;
+  sailingDates: string;
+  cabin: string;
   from: number | null;
   highlight: string;
   url: string | null;
@@ -120,6 +125,8 @@ function parseCruises(text: string): LiveCruise[] {
         ? o.ports.slice(0, 8).map((p) => str(p, 60)).filter(Boolean)
         : [],
       departureMonth: str(o.departureMonth, 40),
+      sailingDates: str(o.sailingDates, 60),
+      cabin: str(o.cabin, 40),
       from: from > 0 && from < 1_000_000 ? from : null,
       highlight: str(o.highlight, 240),
       // Only pass through real web links.
@@ -197,7 +204,8 @@ app.post("/api/search", async (c) => {
   )
     .map(([label, key]) => [label, str(prefs[key], MAX.field)] as const)
     .filter(([, v]) => v);
-  const cacheKey = wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any";
+  // "v2": answers cached before sailing dates and cabin were returned must not be reused.
+  const cacheKey = "v2|" + (wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any");
 
   const db = c.env.DB;
   const now = new Date();
