@@ -1,0 +1,306 @@
+# Cruise ports and scenic cruising spots. Format:  Name | geocoder query (blank = Name) | alias; alias
+# Run `node scripts/build-ports.mjs` to turn this into worker/ports.ts (one-off, uses Nominatim at 1 request/second).
+# A query can also be exact coordinates ("lat,lon") where the geocoder returns a region centre instead of the port.
+Seattle | Seattle, Washington, USA
+Vancouver | Vancouver, British Columbia, Canada
+Victoria | Victoria, British Columbia, Canada | Victoria BC
+Juneau | Juneau, Alaska, USA
+Skagway | 59.458,-135.314
+Ketchikan | Ketchikan, Alaska, USA
+Sitka | 57.053,-135.330
+Haines | 59.235,-135.445
+Hoonah | Hoonah, Alaska, USA | Icy Strait Point
+Wrangell | Wrangell, Alaska, USA
+Petersburg | 56.812,-132.955
+Whittier | Whittier, Alaska, USA
+Seward | Seward, Alaska, USA
+Anchorage | Anchorage, Alaska, USA
+Kodiak | Kodiak, Alaska, USA
+Prince Rupert | Prince Rupert, British Columbia, Canada
+Glacier Bay | Glacier Bay National Park, Alaska, USA | Glacier Bay National Park
+Hubbard Glacier | 60.050,-139.500
+Endicott Arm | Endicott Arm, Alaska | Dawes Glacier
+Tracy Arm | Tracy Arm, Alaska | Sawyer Glacier
+College Fjord | College Fjord, Alaska
+Misty Fjords | Misty Fjords National Monument, Alaska
+San Francisco | San Francisco, California, USA
+Los Angeles | 33.730,-118.270 | San Pedro
+Long Beach | Long Beach, California, USA
+San Diego | San Diego, California, USA
+Astoria | Astoria, Oregon, USA
+Ensenada | Ensenada, Baja California, Mexico
+Cabo San Lucas | Cabo San Lucas, Baja California Sur, Mexico | Cabo
+Mazatlan | Mazatlan, Sinaloa, Mexico
+Puerto Vallarta | Puerto Vallarta, Jalisco, Mexico
+Manzanillo | Manzanillo, Colima, Mexico
+Zihuatanejo | Zihuatanejo, Guerrero, Mexico | Ixtapa
+Acapulco | Acapulco, Guerrero, Mexico
+Huatulco | Huatulco, Oaxaca, Mexico
+Honolulu | Honolulu, Hawaii, USA | Oahu
+Maui | Kahului, Maui, Hawaii, USA | Kahului; Lahaina
+Hilo | Hilo, Hawaii, USA
+Kona | Kailua-Kona, Hawaii, USA | Kailua-Kona
+Kauai | Nawiliwili, Kauai, Hawaii, USA | Nawiliwili
+Miami | Miami, Florida, USA
+Fort Lauderdale | Fort Lauderdale, Florida, USA | Port Everglades
+Port Canaveral | Port Canaveral, Florida, USA | Cape Canaveral
+Tampa | Tampa, Florida, USA
+Key West | Key West, Florida, USA
+Jacksonville | Jacksonville, Florida, USA
+Galveston | Galveston, Texas, USA
+New Orleans | New Orleans, Louisiana, USA
+Mobile | Mobile, Alabama, USA
+Charleston | Charleston, South Carolina, USA
+Norfolk | Norfolk, Virginia, USA
+Baltimore | Baltimore, Maryland, USA
+New York | New York City, USA | Manhattan; Brooklyn; Cape Liberty; Bayonne
+Boston | Boston, Massachusetts, USA
+Portland Maine | Portland, Maine, USA
+Halifax | Halifax, Nova Scotia, Canada
+Quebec City | Quebec City, Quebec, Canada | Quebec
+Montreal | Montreal, Quebec, Canada
+Saint John | Saint John, New Brunswick, Canada
+Charlottetown | Charlottetown, Prince Edward Island, Canada
+Sydney Nova Scotia | Sydney, Nova Scotia, Canada
+Nassau | Nassau, Bahamas
+Freeport | Freeport, Grand Bahama, Bahamas | Celebration Key; Lucaya
+Half Moon Cay | Little San Salvador Island, Bahamas | Half Moon Cay
+Great Stirrup Cay | Great Stirrup Cay, Bahamas
+CocoCay | Little Stirrup Cay, Bahamas | Perfect Day at CocoCay; Coco Cay
+Castaway Cay | Castaway Cay, Bahamas | Gorda Cay
+Ocean Cay | Ocean Cay, Bahamas | Ocean Cay MSC Marine Reserve
+Princess Cays | Princess Cays, Eleuthera, Bahamas
+Lighthouse Point | Lighthouse Point, Eleuthera, Bahamas
+Grand Turk | Cockburn Town, Grand Turk, Turks and Caicos
+Labadee | Labadee, Haiti
+Falmouth | Falmouth, Jamaica
+Ocho Rios | Ocho Rios, Jamaica
+Montego Bay | Montego Bay, Jamaica
+Grand Cayman | George Town, Grand Cayman, Cayman Islands | George Town Grand Cayman; Cayman Islands
+Cozumel | Cozumel, Quintana Roo, Mexico
+Costa Maya | Mahahual, Quintana Roo, Mexico | Mahahual
+Progreso | Progreso, Yucatan, Mexico
+Isla Mujeres | Isla Mujeres, Quintana Roo, Mexico
+Roatan | Roatan, Honduras | Mahogany Bay; Coxen Hole
+Belize City | Belize City, Belize | Belize
+Harvest Caye | Harvest Caye, Belize
+Puerto Limon | Puerto Limon, Costa Rica | Limon
+Puntarenas | Puntarenas, Costa Rica
+Colon | Colon, Panama | Cristobal
+Panama City | Panama City, Panama | Balboa; Fuerte Amador
+Panama Canal | Gatun Locks, Panama | Gatun Lake
+Cartagena | Cartagena, Colombia
+Aruba | Oranjestad, Aruba | Oranjestad
+Curacao | Willemstad, Curacao | Willemstad
+Bonaire | Kralendijk, Bonaire | Kralendijk
+San Juan | 18.466,-66.106
+St. Thomas | Charlotte Amalie, US Virgin Islands | Saint Thomas; Charlotte Amalie
+St. Croix | Frederiksted, US Virgin Islands | Saint Croix; Frederiksted
+St. John | Cruz Bay, St. John, US Virgin Islands | Saint John USVI; Cruz Bay
+Tortola | Road Town, Tortola, British Virgin Islands | Road Town
+Virgin Gorda | Spanish Town, Virgin Gorda, British Virgin Islands
+St. Maarten | Philipsburg, Sint Maarten | St. Martin; Saint Martin; Sint Maarten; Philipsburg
+St. Kitts | Basseterre, Saint Kitts and Nevis | Saint Kitts; Basseterre
+Antigua | St. John's, Antigua and Barbuda | Saint John's Antigua
+Barbados | Bridgetown, Barbados | Bridgetown
+St. Lucia | Castries, Saint Lucia | Saint Lucia; Castries
+Grenada | St. George's, Grenada | Saint George's
+Dominica | Roseau, Dominica | Roseau
+Martinique | Fort-de-France, Martinique | Fort de France
+Guadeloupe | Pointe-a-Pitre, Guadeloupe | Pointe a Pitre
+La Romana | La Romana, Dominican Republic
+Amber Cove | Amber Cove, Puerto Plata, Dominican Republic | Puerto Plata
+Samana | Samana, Dominican Republic
+Punta Cana | Punta Cana, Dominican Republic
+Trinidad | Port of Spain, Trinidad and Tobago | Port of Spain
+Tobago | Scarborough, Tobago | Scarborough Tobago
+Bermuda | Hamilton, Bermuda | Kings Wharf; Royal Naval Dockyard
+Barcelona | Barcelona, Spain
+Palma de Mallorca | Palma, Mallorca, Spain | Palma; Mallorca; Majorca
+Ibiza | Ibiza, Spain
+Valencia | Valencia, Spain
+Malaga | Malaga, Spain
+Cadiz | Cadiz, Spain
+Seville | Seville, Spain
+Cartagena Spain | Cartagena, Murcia, Spain
+Gibraltar | Gibraltar
+Lisbon | Lisbon, Portugal
+Porto | Porto, Portugal | Leixoes
+Funchal | Funchal, Madeira, Portugal | Madeira
+Ponta Delgada | Ponta Delgada, Azores, Portugal | Azores
+Tenerife | Santa Cruz de Tenerife, Spain | Santa Cruz de Tenerife
+Las Palmas | Las Palmas de Gran Canaria, Spain | Gran Canaria
+Lanzarote | Arrecife | Arrecife
+Marseille | Marseille, France
+Villefranche | Villefranche-sur-Mer, France | Villefranche-sur-Mer
+Nice | Nice, France
+Cannes | Cannes, France
+Monaco | Monaco | Monte Carlo
+Toulon | Toulon, France
+Ajaccio | Ajaccio, Corsica, France | Corsica
+Genoa | Genoa, Italy
+La Spezia | La Spezia, Italy | Cinque Terre
+Livorno | 43.550,10.310 | Florence; Pisa
+Civitavecchia | Civitavecchia, Italy | Rome
+Naples | Naples, Italy
+Sorrento | Sorrento, Italy | Amalfi; Positano
+Capri | Capri, Italy
+Messina | Messina, Sicily, Italy
+Palermo | Palermo, Sicily, Italy
+Catania | Catania, Sicily, Italy
+Cagliari | Cagliari, Sardinia, Italy | Sardinia
+Venice | Venice, Italy
+Trieste | Trieste, Italy
+Ravenna | Ravenna, Italy
+Bari | Bari, Italy
+Dubrovnik | Dubrovnik, Croatia
+Split | Split, Croatia
+Zadar | Zadar, Croatia
+Kotor | Kotor, Montenegro
+Corfu | Corfu, Greece
+Athens | Piraeus, Greece | Piraeus; Athens Piraeus
+Mykonos | Mykonos, Greece
+Santorini | Fira, Santorini, Greece | Thira; Fira
+Rhodes | Rhodes, Greece
+Heraklion | Heraklion, Crete, Greece | Crete
+Katakolon | Katakolo, Greece | Olympia
+Valletta | Valletta, Malta | Malta
+Istanbul | Istanbul, Turkey
+Kusadasi | Kusadasi, Turkey | Ephesus
+Limassol | Limassol, Cyprus | Cyprus
+Haifa | Haifa, Israel
+Alexandria | Alexandria, Egypt
+Southampton | Southampton, England, UK
+Dover | Dover, England, UK
+Harwich | Harwich, England, UK
+Liverpool | Liverpool, England, UK
+Edinburgh | South Queensferry, Scotland, UK | Leith; South Queensferry; Rosyth
+Invergordon | Invergordon, Scotland, UK
+Belfast | Belfast, Northern Ireland, UK
+Dublin | Dublin, Ireland
+Cork | Cobh, Ireland | Cobh
+Le Havre | Le Havre, France | Normandy
+Cherbourg | Cherbourg, France
+Zeebrugge | Zeebrugge, Belgium | Bruges
+Amsterdam | Amsterdam, Netherlands
+Rotterdam | Rotterdam, Netherlands
+Hamburg | Hamburg, Germany
+Warnemunde | Warnemunde, Rostock, Germany | Rostock
+Copenhagen | Copenhagen, Denmark
+Gothenburg | Gothenburg, Sweden
+Stockholm | Stockholm, Sweden
+Helsinki | Helsinki, Finland
+Tallinn | Tallinn, Estonia
+Riga | Riga, Latvia
+Gdansk | Gdansk, Poland
+St. Petersburg | Saint Petersburg, Russia | Saint Petersburg
+Oslo | Oslo, Norway
+Bergen | Bergen, Norway
+Stavanger | Stavanger, Norway
+Flam | Flam, Norway
+Geiranger | Geiranger, Norway | Geirangerfjord
+Olden | Olden, Norway
+Alesund | Alesund, Norway
+Tromso | Tromso, Norway
+Honningsvag | Honningsvag, Norway | North Cape; Nordkapp
+Reykjavik | Reykjavik, Iceland
+Akureyri | Akureyri, Iceland
+Isafjordur | Isafjordur, Iceland
+Torshavn | Torshavn, Faroe Islands | Faroe Islands
+Lerwick | Lerwick, Shetland, Scotland, UK | Shetland
+Kirkwall | Kirkwall, Orkney, Scotland, UK | Orkney
+Rio de Janeiro | Rio de Janeiro, Brazil | Rio
+Santos | Santos, Brazil
+Buenos Aires | Buenos Aires, Argentina
+Montevideo | Montevideo, Uruguay
+Valparaiso | -33.040,-71.620
+Ushuaia | Ushuaia, Argentina
+Punta Arenas | Punta Arenas, Chile
+Stanley | Stanley, Falkland Islands | Falkland Islands
+Callao | -12.050,-77.150 | Lima
+Tokyo | Yokohama, Japan | Yokohama
+Kobe | Kobe, Japan
+Osaka | Osaka, Japan
+Nagasaki | Nagasaki, Japan
+Hiroshima | Hiroshima, Japan
+Kagoshima | Kagoshima, Japan
+Busan | Busan, South Korea
+Jeju | Jeju City, South Korea
+Shanghai | Shanghai, China
+Hong Kong | Hong Kong
+Taipei | Keelung, Taiwan | Keelung
+Singapore | Singapore
+Bangkok | Laem Chabang, Thailand | Laem Chabang
+Phuket | Phuket, Thailand
+Penang | George Town, Penang, Malaysia | George Town Penang
+Langkawi | Langkawi, Malaysia
+Ho Chi Minh City | 10.580,107.050 | Phu My; Saigon
+Da Nang | Da Nang, Vietnam | Chan May; Hue
+Halong Bay | Ha Long Bay, Vietnam | Hanoi
+Manila | Manila, Philippines
+Bali | Benoa, Bali, Indonesia | Benoa
+Colombo | Colombo, Sri Lanka
+Mumbai | Mumbai, India
+Cochin | Kochi, India | Kochi
+Dubai | Dubai, United Arab Emirates
+Abu Dhabi | Abu Dhabi, United Arab Emirates
+Muscat | Muscat, Oman
+Sydney | Sydney, New South Wales, Australia
+Brisbane | Brisbane, Queensland, Australia
+Melbourne | Melbourne, Victoria, Australia
+Hobart | Hobart, Tasmania, Australia
+Cairns | Cairns, Queensland, Australia
+Auckland | Auckland, New Zealand
+Bay of Islands | Bay of Islands, New Zealand | Russell
+Tauranga | Tauranga, New Zealand
+Wellington | Wellington, New Zealand
+Milford Sound | Milford Sound, New Zealand
+Doubtful Sound | Doubtful Sound, New Zealand
+Dunedin | Port Chalmers, New Zealand | Port Chalmers
+Suva | Suva, Fiji | Fiji
+Lautoka | Lautoka, Fiji
+Noumea | Noumea, New Caledonia | New Caledonia
+Port Vila | Port Vila, Vanuatu | Vanuatu
+Papeete | Papeete | Tahiti
+Bora Bora | Vaitape, Bora Bora, French Polynesia | Vaitape
+Moorea | Moorea, French Polynesia
+Rangiroa | Rangiroa, French Polynesia
+Cape Town | Cape Town, South Africa
+Durban | Durban, South Africa
+Walvis Bay | Walvis Bay, Namibia
+Port Louis | Port Louis, Mauritius | Mauritius
+Mahe | Mahe, Seychelles | Seychelles
+Budapest | Budapest, Hungary
+Vienna | Vienna, Austria
+Melk | Melk, Austria
+Durnstein | Durnstein, Austria
+Linz | Linz, Austria
+Passau | Passau, Germany
+Regensburg | Regensburg, Germany
+Nuremberg | Nuremberg, Germany
+Bamberg | Bamberg, Germany
+Wurzburg | Wurzburg, Germany
+Bratislava | Bratislava, Slovakia
+Basel | Basel, Switzerland
+Strasbourg | Strasbourg, France
+Heidelberg | Heidelberg, Germany | Mannheim
+Speyer | Speyer, Germany
+Mainz | Mainz, Germany
+Rudesheim | Rudesheim am Rhein, Germany
+Koblenz | Koblenz, Germany
+Cologne | Cologne, Germany
+Dusseldorf | Dusseldorf, Germany
+Frankfurt | Frankfurt am Main, Germany
+Antwerp | Antwerp, Belgium
+Paris | Paris, France
+Rouen | Rouen, France
+Lyon | Lyon, France
+Avignon | Avignon, France
+Arles | Arles, France
+Bordeaux | Bordeaux, France
+Lucerne | Lucerne, Switzerland
+Cairo | Cairo, Egypt
+Luxor | Luxor, Egypt
+Aswan | Aswan, Egypt
+Siem Reap | Siem Reap, Cambodia
+Phnom Penh | Phnom Penh, Cambodia

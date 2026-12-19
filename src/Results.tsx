@@ -6,6 +6,7 @@ import {
   type Preferences,
   type SubmitState,
 } from "./inquiry";
+import RouteMap from "./RouteMap";
 import { suggestSailings, type Match } from "./sailings";
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -232,6 +233,7 @@ function ResultCard({
             .join(" · ")}
         </p>
         {s.ports.length > 0 && <p className="result__ports">{s.ports.join(" → ")}</p>}
+        <RouteMap departs={s.departs} ports={s.ports} />
         <p className="result__highlight">{s.highlight}</p>
         {s.sourceUrl && (
           <p className="result__highlight">

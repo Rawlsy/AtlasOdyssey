@@ -63,6 +63,28 @@ Past a cap, `/api/search` returns 429 and the page shows the sample sailings. Fa
 Google calls give their slot back. Token usage for each search is logged to Workers
 Logs as `"event":"search_usage"`.
 
+## Route maps
+
+Each sailing card shows a small map of its route (`src/RouteMap.tsx`). It is built from the
+place names on the card alone, so it uses no AI and no tokens:
+
+- `POST /api/geocode` turns the names into coordinates. About 300 common ports and scenic
+  spots are built in (`worker/ports.ts`), so almost every lookup is instant and free.
+- A stop that isn't in that list is looked up once on OpenStreetMap's Nominatim and kept in D1
+  (`geocode_cache`, 90 days; "not found" for 7 days). Nominatim allows one request a second,
+  so lookups are spaced out and capped: 3 per request, 20 an hour per visitor, 150 a day overall.
+  Past a cap the stop is simply left off the map; the response then carries a short `notes`
+  field saying why a stop is missing.
+- The browser draws the coastline (`public/geo/land-50m.json`, Natural Earth, public domain) with
+  `d3-geo`. The line between stops is an approximate great-circle path, not a shipping lane.
+  Sea days and similar non-places are skipped.
+
+To add or fix a port, edit `scripts/ports-list.txt` (a query can also be exact `lat,lon`),
+then run `node scripts/build-ports.mjs` to regenerate `worker/ports.ts`. It queries Nominatim,
+so run it sparingly and review the result.
+
+Coordinates are © OpenStreetMap contributors (ODbL); the map shows that credit.
+
 ## Deploy
 
 ```bash
