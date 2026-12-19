@@ -357,6 +357,7 @@ async function resolveUnknownStops(
   places: string[],
   points: (Point | null)[],
   missing: number[],
+  notes: string[],
 ) {
   const db = env.DB;
   // The lookup budgets share the search_limits table, which the search route normally creates.
@@ -386,9 +387,13 @@ async function resolveUnknownStops(
     }
 
     if (liveLeft <= 0) continue;
-    if (!(await takeSlot(db, hourBucket, GEO_HOURLY_PER_IP))) break;
+    if (!(await takeSlot(db, hourBucket, GEO_HOURLY_PER_IP))) {
+      notes.push("hourly lookup limit reached");
+      break;
+    }
     if (!(await takeSlot(db, dayBucket, GEO_DAILY_CAP))) {
       await releaseSlot(db, hourBucket);
+      notes.push("daily lookup limit reached");
       break;
     }
     liveLeft--;
@@ -401,6 +406,7 @@ async function resolveUnknownStops(
     } catch (err) {
       // Not remembered: a temporary failure shouldn't hide the stop for a week.
       console.error("Geocode lookup failed", guess, err);
+      notes.push(`${guess}: ${String(err).slice(0, 100)}`);
       continue;
     }
     const best = pickNearest(options, near);
@@ -420,16 +426,19 @@ app.post("/api/geocode", async (c) => {
 
   const points: (Point | null)[] = places.map((p) => (p ? lookupPort(PORT_INDEX, p) : null));
   const missing = places.flatMap((p, i) => (p && !points[i] && candidates(p).length > 0 ? [i] : []));
+  // Why some stops are missing (never any secret); handy when a lookup fails only in production.
+  const notes: string[] = [];
   if (missing.length > 0) {
     try {
       const ipHash = await shortHash(c.req.header("cf-connecting-ip") ?? "unknown");
-      await resolveUnknownStops(c.env, ipHash, places, points, missing);
+      await resolveUnknownStops(c.env, ipHash, places, points, missing, notes);
     } catch (err) {
       // The map is a nicety: a database problem just means fewer dots, never a failed card.
       console.error("Geocode failed", err);
+      notes.push(`lookup failed: ${String(err).slice(0, 120)}`);
     }
   }
-  return c.json({ points });
+  return c.json(notes.length > 0 ? { points, notes } : { points });
 });
 
 // Every cruise request comes through here. Nothing is ever booked automatically:
