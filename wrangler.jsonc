@@ -14,6 +14,10 @@
   // Inquiries from the site are stored in D1. Wrangler auto-provisions the database
   // on deploy when no resource ID is given.
   "d1_databases": [{ "binding": "DB" }],
+  // Emails the owner when an inquiry arrives (see sendInquiryAlert in worker/index.ts).
+  // Needs Email Service set up on atlasodysseytravels.com and the ALERT_TO secret,
+  // which must be a verified destination address. Until then, alerts are skipped.
+  "send_email": [{ "name": "SEND_EMAIL" }],
   // Workers Builds runs `wrangler preview` for non-production branches, which refuses to
   // run without this block. It can be empty: everything else is inherited from above.
   "previews": {},
@@ -23,6 +27,7 @@
   // Secrets (set with `wrangler secret put`, or in .dev.vars locally):
   //   GEMINI_API_KEY  required, from https://aistudio.google.com/apikey
   //   ADMIN_TOKEN     required to read inquiries via GET /api/inquiries
+  //   ALERT_TO        where inquiry alert emails go (a verified destination address)
   //
   // "account_id" is deliberately NOT set yet: the target Cloudflare account is undecided.
 }

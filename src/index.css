@@ -626,6 +626,56 @@ fieldset {
   color: var(--muted);
   font-size: 0.9rem;
 }
+.site-footer__text {
+  display: grid;
+  gap: 0.35rem;
+}
+.site-footer a {
+  color: var(--navy);
+  text-decoration: none;
+}
+.site-footer a:hover {
+  text-decoration: underline;
+}
+.site-footer__links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 1.25rem;
+  font-size: 0.9rem;
+}
+
+/* Privacy policy and booking terms */
+.legal {
+  max-width: 46rem;
+  padding-top: 3rem;
+  padding-bottom: 4rem;
+  line-height: 1.7;
+}
+.legal h1 {
+  font-family: var(--serif);
+  font-size: clamp(2.2rem, 6vw, 3.2rem);
+  color: var(--navy);
+  margin: 0.25rem 0 0.5rem;
+}
+.legal h2 {
+  font-family: var(--serif);
+  color: var(--navy);
+  font-size: 1.4rem;
+  margin: 2.25rem 0 0.5rem;
+}
+.legal__updated {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.legal ul {
+  padding-left: 1.25rem;
+}
+.legal li + li {
+  margin-top: 0.4rem;
+}
+.legal a {
+  color: var(--navy);
+}
 
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   :root {
