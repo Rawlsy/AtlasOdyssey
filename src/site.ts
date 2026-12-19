@@ -5,7 +5,7 @@ export const SITE = {
   legalName: "Atlas Odyssey LLC",
   url: "https://atlasodysseytravels.com",
   phone: "",
-  email: "",
+  email: "atlasodysseytravels@gmail.com",
   clia: "",
   updated: "December 19, 2026",
 };
