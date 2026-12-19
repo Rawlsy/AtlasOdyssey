@@ -25,9 +25,11 @@
   // "vars": { "GEMINI_MODEL": "gemini-3.5-flash-lite" },
   //
   // Secrets (set with `wrangler secret put`, or in .dev.vars locally):
-  //   GEMINI_API_KEY  required, from https://aistudio.google.com/apikey
-  //   ADMIN_TOKEN     required to read inquiries via GET /api/inquiries
-  //   ALERT_TO        where inquiry alert emails go (a verified destination address)
+  //   GEMINI_API_KEY    required, from https://aistudio.google.com/apikey
+  //   ADMIN_TOKEN       required to read inquiries/subscribers via GET /api/inquiries & /api/subscribers
+  //   ALERT_TO          where inquiry/subscriber alert emails go (a verified destination address)
+  //   REPLY_TO          optional public reply-to email on client confirmation emails
+  //   BOOKING_CALL_URL  optional Calendly/Cal.com URL included in client confirmation emails
   //
   // "account_id" is deliberately NOT set yet: the target Cloudflare account is undecided.
 }

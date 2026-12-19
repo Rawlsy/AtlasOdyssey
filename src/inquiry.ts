@@ -7,8 +7,10 @@ export type Preferences = {
   cruiseLine: string;
 };
 
+export type InquiryKind = "search" | "help" | "call" | "quiz";
+
 export type Inquiry = {
-  kind: "search" | "help";
+  kind: InquiryKind;
   name: string;
   email: string;
   phone?: string;
@@ -17,6 +19,26 @@ export type Inquiry = {
   preferences?: Partial<Preferences>;
   website?: string; // honeypot
 };
+
+export type Subscription = {
+  email: string;
+  name?: string;
+  interest?: string;
+  travelWindow?: string;
+  source?: string;
+  website?: string; // honeypot
+};
+
+export type FunnelEvent =
+  | "quiz_started"
+  | "quiz_completed"
+  | "card_opened"
+  | "search_fallback_inquiry"
+  | "call_cta_clicked"
+  | "deal_opened"
+  | "guide_unlocked"
+  | "partner_clicked"
+  | "destination_opened";
 
 export type SubmitState =
   | { state: "idle" }
@@ -45,6 +67,50 @@ export async function sendInquiry(inquiry: Inquiry): Promise<SubmitState> {
   }
 }
 
+export async function sendSubscription(sub: Subscription): Promise<SubmitState> {
+  try {
+    const res = await fetch("/api/subscribe", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(sub),
+    });
+    if (res.ok) return { state: "sent" };
+    const data = (await res.json().catch(() => ({}))) as { error?: string };
+    return {
+      state: "error",
+      message: data.error ?? "Something went wrong. Please try again.",
+    };
+  } catch {
+    return {
+      state: "error",
+      message: "We couldn't reach the server. Please try again in a moment.",
+    };
+  }
+}
+
+// Fire-and-forget, cookie-free funnel logging. Never blocks UI or throws.
+export function trackEvent(name: FunnelEvent, label?: string): void {
+  try {
+    const payload = JSON.stringify({
+      name,
+      label: label?.slice(0, 80) ?? "",
+      path: typeof window !== "undefined" ? window.location.pathname : "",
+    });
+    if (typeof navigator !== "undefined" && typeof navigator.sendBeacon === "function") {
+      const blob = new Blob([payload], { type: "application/json" });
+      if (navigator.sendBeacon("/api/events", blob)) return;
+    }
+    void fetch("/api/events", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: payload,
+      keepalive: true,
+    }).catch(() => {});
+  } catch {
+    // Ignore telemetry errors.
+  }
+}
+
 export const DESTINATIONS = [
   "Caribbean",
   "Bahamas",
@@ -66,6 +132,8 @@ export const BUDGETS = [
   "$2,500 to $5,000 per person",
   "$5,000+ per person",
 ];
+
+export const CABIN_TYPES = ["No preference", "Interior", "Oceanview", "Balcony", "Suite"];
 
 export const CRUISE_LINES = [
   "Carnival",
