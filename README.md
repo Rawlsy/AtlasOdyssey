@@ -26,7 +26,16 @@ Everything except `/api/*` is served as a static asset (unknown paths fall back 
 The homepage has two forms, the cruise finder and the "get help" form. Both POST to
 `/api/inquiries`. Nothing is ever booked automatically: every inquiry is a request for
 the owner to review and book personally. Each inquiry is logged to Workers Logs
-(`"event":"inquiry"`) and stored in D1. Emailing a notification is still to do.
+(`"event":"inquiry"`) and stored in D1, and an alert email goes to the owner.
+
+Alert emails use Cloudflare Email Service (the `SEND_EMAIL` binding). To turn them on:
+1. In the Cloudflare dashboard, set up Email Service (Email Routing is enough) on
+   atlasodysseytravels.com and add the alert address as a verified destination address.
+2. Set the `ALERT_TO` secret to that address (`wrangler secret put ALERT_TO`, or Worker
+   settings > Variables and Secrets). Optional: `ALERT_FROM` (defaults to
+   alerts@atlasodysseytravels.com).
+
+Until both are done, alerts are skipped and inquiries are still stored.
 
 Read stored inquiries with `GET /api/inquiries` and `Authorization: Bearer <ADMIN_TOKEN>`.
 

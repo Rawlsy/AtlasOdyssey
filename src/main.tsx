@@ -1,10 +1,30 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
-import App from "./App.tsx";
+import App, { Footer, Header } from "./App.tsx";
+import { PrivacyPage, TermsPage } from "./Legal.tsx";
 import "./index.css";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
+// A tiny router: the legal pages have their own addresses, everything else is the homepage.
+const path = window.location.pathname.replace(/\/+$/, "");
+const page =
+  path === "/privacy" ? (
+    <>
+      <Header />
+      <main>
+        <PrivacyPage />
+      </main>
+      <Footer />
+    </>
+  ) : path === "/terms" ? (
+    <>
+      <Header />
+      <main>
+        <TermsPage />
+      </main>
+      <Footer />
+    </>
+  ) : (
     <App />
-  </StrictMode>,
-);
+  );
+
+createRoot(document.getElementById("root")!).render(<StrictMode>{page}</StrictMode>);
