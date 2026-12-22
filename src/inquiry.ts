@@ -5,6 +5,11 @@ export type Preferences = {
   guests: string;
   budget: string;
   cruiseLine: string;
+  // What matters most. "" means no preference. The values come from PRIORITIES below.
+  travellers: string;
+  focus: string;
+  foodDrink: string;
+  evenings: string;
 };
 
 export type Inquiry = {
@@ -56,6 +61,20 @@ export const DESTINATIONS = [
   "Asia",
   "South Pacific",
   "River cruises",
+];
+
+// "What matters most?" questions. Each answer narrows which cruise line and ship fits, far more than
+// destination alone. The worker accepts only these exact values (worker/index.ts, PRIORITY_CHOICES),
+// so keep the two lists in sync. Every option is unique across questions so it can be shown as a chip.
+export const PRIORITIES: {
+  key: "travellers" | "focus" | "foodDrink" | "evenings";
+  question: string;
+  options: string[];
+}[] = [
+  { key: "travellers", question: "Adults only or family friendly?", options: ["Adults only", "Family friendly"] },
+  { key: "focus", question: "Sailing the high seas or great ports?", options: ["The high seas", "Great ports", "A bit of both"] },
+  { key: "foodDrink", question: "More about the food, the drinks, or both?", options: ["Great food", "Great drinks", "Food and drinks"] },
+  { key: "evenings", question: "Nightlife or casino?", options: ["Nightlife", "Casino", "Nightlife and casino", "Quiet evenings"] },
 ];
 
 export const LENGTHS = ["2 to 5 nights", "6 to 9 nights", "10 to 14 nights", "15+ nights"];
