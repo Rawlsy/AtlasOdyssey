@@ -11,6 +11,15 @@ import { suggestSailings, type Match } from "./sailings";
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
+// The site a source link points to, so visitors can see where "View source" goes.
+function sourceHost(url: string): string {
+  try {
+    return new URL(url).hostname.replace(/^www\./, "");
+  } catch {
+    return "";
+  }
+}
+
 // Live results from the Gemini-backed /api/search, shaped like the sample sailings so
 // the same cards (and the same inquiry form) work for both.
 type LiveCruise = {
@@ -241,12 +250,19 @@ function ResultCard({
         {s.ports.length > 0 && <p className="result__ports">{s.ports.join(" → ")}</p>}
         <RouteMap departs={s.departs} ports={s.ports} />
         <p className="result__highlight">{s.highlight}</p>
-        {s.sourceUrl && (
+        {s.sourceUrl ? (
           <p className="result__highlight">
             <a href={s.sourceUrl} target="_blank" rel="noreferrer noopener">
               View source
             </a>
+            {sourceHost(s.sourceUrl) && <span className="result__sourcehost"> · {sourceHost(s.sourceUrl)}</span>}
           </p>
+        ) : (
+          s.sailingDates !== undefined && (
+            <p className="result__highlight result__nosource">
+              No web page found for this exact sailing. Send an inquiry and we'll confirm the details.
+            </p>
+          )
         )}
         <ul className="result__tags">
           {match.reasons.map((r) => (
