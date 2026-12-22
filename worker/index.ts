@@ -1,6 +1,7 @@
 import { Hono } from "hono";
 import { buildIndex, candidates, centroid, lookupPort, pickNearest, sanitizePlaces, type Point } from "./geo";
 import { PORTS } from "./ports";
+import { cleanLink, isGroundingRedirect, pickLink, type GroundingChunk, type Source } from "./sources";
 
 // Cloudflare Worker entry. Requests to /api/* land here (see `run_worker_first`
 // in wrangler.jsonc); every other request is served as a static asset.
@@ -64,7 +65,7 @@ Reply with ONLY a JSON array (no prose, no markdown fences) of 3 to 5 objects wi
 - "cabin": the cabin category that price is for, e.g. "Interior", or null
 - "from": the per-person fare in USD (integer) for that exact sailing and cabin, or null if you could not find one
 - "highlight": one sentence on why it suits this traveller; when they gave priorities, name the specific features of this ship that match them
-- "url": the page you found it on, or null
+- "url": the page for this specific sailing or ship on the cruise line's or a travel site's own website, not the cruise line's home page; null if you did not find one
 
 The traveller may also say what matters most to them. Those priorities are the main reason to pick one cruise line and ship over another, so let them decide which ones you choose:
 - Adults or family: "Adults only" means a ship or line that does not carry children. "Family friendly" means kids' clubs, family cabins and activities for all ages. Never suggest a family ship to someone who wants adults only, or an adults-only ship to a family.
@@ -79,7 +80,7 @@ Only include sailings you actually found. Never invent ships, dates or prices. I
 type GeminiResponse = {
   candidates?: {
     content?: { parts?: { text?: string }[] };
-    groundingMetadata?: { webSearchQueries?: string[] };
+    groundingMetadata?: { webSearchQueries?: string[]; groundingChunks?: GroundingChunk[] };
   }[];
   usageMetadata?: unknown;
   error?: { message?: string };
@@ -143,6 +144,54 @@ function parseCruises(text: string): LiveCruise[] {
     });
   }
   return out;
+}
+
+// ---------------------------------------------------------------------------
+// Source links. The pages Google searched come back as redirect links on Google's own domain,
+// and the model often gives only a cruise line's home page. Each redirect is followed one hop
+// (only ever to Google's redirect host) to find the real page, then each cruise gets the page
+// that best matches its ship and dates. A cruise with no matching page gets no link.
+// ---------------------------------------------------------------------------
+const MAX_REDIRECTS_RESOLVED = 12;
+
+async function resolveRedirect(link: string): Promise<string | null> {
+  if (!isGroundingRedirect(link)) return null;
+  try {
+    const res = await fetch(link, { redirect: "manual", signal: AbortSignal.timeout(4000) });
+    await res.body?.cancel();
+    return cleanLink(res.headers.get("location"));
+  } catch {
+    return null;
+  }
+}
+
+async function linkCruises(cruises: LiveCruise[], chunks: GroundingChunk[]) {
+  const redirects = new Set<string>();
+  for (const ch of chunks) {
+    const uri = ch.web?.uri;
+    if (uri && isGroundingRedirect(uri)) redirects.add(uri);
+  }
+  for (const c of cruises) if (c.url && isGroundingRedirect(c.url)) redirects.add(c.url);
+
+  const resolved = new Map<string, string>();
+  await Promise.all(
+    [...redirects].slice(0, MAX_REDIRECTS_RESOLVED).map(async (u) => {
+      const real = await resolveRedirect(u);
+      if (real) resolved.set(u, real);
+    }),
+  );
+
+  const sources: Source[] = [];
+  for (const ch of chunks) {
+    const uri = ch.web?.uri;
+    if (!uri) continue;
+    const real = isGroundingRedirect(uri) ? resolved.get(uri) : cleanLink(uri);
+    if (real) sources.push({ url: real, title: ch.web?.title ?? "" });
+  }
+  for (const c of cruises) {
+    const own = c.url && isGroundingRedirect(c.url) ? (resolved.get(c.url) ?? null) : c.url;
+    c.url = pickLink(c, sources, own);
+  }
 }
 
 // Created on first use, like the inquiries table.
@@ -232,7 +281,7 @@ app.post("/api/search", async (c) => {
     })
     .filter(([, v]) => v);
   // "v2": answers cached before sailing dates and cabin were returned must not be reused.
-  const cacheKey = "v2|" + (wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any");
+  const cacheKey = "v3|" + (wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any");
 
   const db = c.env.DB;
   const now = new Date();
@@ -322,6 +371,7 @@ app.post("/api/search", async (c) => {
 
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
   const cruises = parseCruises(text);
+  await linkCruises(cruises, data.candidates?.[0]?.groundingMetadata?.groundingChunks ?? []);
   if (cruises.length > 0) {
     await db
       .prepare("INSERT OR REPLACE INTO search_cache (key, created_at, cruises) VALUES (?, ?, ?)")

@@ -63,6 +63,14 @@ Past a cap, `/api/search` returns 429 and the page shows the sample sailings. Fa
 Google calls give their slot back. Token usage for each search is logged to Workers
 Logs as `"event":"search_usage"`.
 
+**Source links.** The model often gives only a cruise line's home page, or one of
+Google's own `vertexaisearch…/grounding-api-redirect/` links, as a cruise's link. After
+each search the worker follows those redirect links one hop (only ever to that Google
+host) to find the real pages, then gives each cruise the page whose address names its
+ship and starting date (`worker/sources.ts`). A cruise with no matching page gets no
+link and its card says so. The resolved links are cached with the results. This costs a
+few extra requests to Google's redirect host and no tokens.
+
 ## Route maps
 
 Each sailing card shows a small map of its route (`src/RouteMap.tsx`). It is built from the
