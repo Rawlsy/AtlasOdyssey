@@ -18,6 +18,8 @@
   // Needs Email Service set up on atlasodysseytravels.com and the ALERT_TO secret,
   // which must be a verified destination address. Until then, alerts are skipped.
   "send_email": [{ "name": "SEND_EMAIL" }],
+  // Daily price-drop check (14:00 UTC ≈ 6am Pacific). See worker/priceSpy.ts.
+  "triggers": { "crons": ["0 14 * * *"] },
   // Workers Builds runs `wrangler preview` for non-production branches, which refuses to
   // run without this block. It can be empty: everything else is inherited from above.
   "previews": {},
@@ -27,6 +29,8 @@
   // Secrets (set with `wrangler secret put`, or in .dev.vars locally):
   //   GEMINI_API_KEY    required, from https://aistudio.google.com/apikey
   //   ADMIN_TOKEN       required to read inquiries/subscribers via GET /api/inquiries & /api/subscribers
+  //   ADMIN_PASSWORD    password for the /admin bookings dashboard
+  //   SESSION_SECRET    long random string (16+ chars) to sign the /admin session cookie
   //   ALERT_TO          where inquiry/subscriber alert emails go (a verified destination address)
   //   REPLY_TO          optional public reply-to email on client confirmation emails
   //   BOOKING_CALL_URL  optional Calendly/Cal.com URL included in client confirmation emails

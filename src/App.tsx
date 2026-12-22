@@ -1,4 +1,5 @@
 import { useEffect, useState, type FormEvent } from "react";
+import AdminApp from "./admin/AdminApp";
 import CruiseQuiz from "./CruiseQuiz";
 import { FEATURED_DEALS, type FeaturedDeal } from "./deals";
 import {
@@ -213,6 +214,10 @@ export default function App() {
   function launchSearch(nextPrefs: Preferences) {
     setPrefs(nextPrefs);
     setResults(nextPrefs);
+  }
+
+  if (path === "/admin" || path.startsWith("/admin/")) {
+    return <AdminApp />;
   }
 
   return (

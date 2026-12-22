@@ -1,2 +1,4 @@
 GEMINI_API_KEY=your-gemini-api-key
 ADMIN_TOKEN=pick-a-long-random-string
+ADMIN_PASSWORD=change-me
+SESSION_SECRET=replace-with-a-long-random-string

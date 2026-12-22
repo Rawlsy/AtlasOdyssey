@@ -1,6 +1,8 @@
 import { Hono } from "hono";
+import admin from "./admin";
 import { buildIndex, candidates, centroid, lookupPort, pickNearest, sanitizePlaces, type Point } from "./geo";
 import { PORTS } from "./ports";
+import { runSpy } from "./priceSpy";
 
 // Cloudflare Worker entry. Requests to /api/* land here (see `run_worker_first`
 // in wrangler.jsonc); every other request is served as a static asset.
@@ -843,6 +845,17 @@ app.post("/api/events", async (c) => {
   return c.json({ ok: true });
 });
 
+// Private management section (password protected). See worker/admin.ts.
+app.route("/api/admin", admin);
+
 app.notFound((c) => c.json({ error: "Not found" }, 404));
 
-export default app;
+export default {
+  fetch: app.fetch,
+  // Daily cron (wrangler.jsonc "triggers") — runs the price-drop check.
+  async scheduled(_controller, env, ctx) {
+    ctx.waitUntil(
+      runSpy(env, "scheduled").then((r) => console.log("scheduled price spy", { ...r, results: undefined })),
+    );
+  },
+} satisfies ExportedHandler<Bindings>;
