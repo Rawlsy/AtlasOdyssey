@@ -1,12 +1,14 @@
 # Atlas Odyssey
 
-A full-stack site on Cloudflare Workers: a React front end (Vite) served as static
-assets, with a [Hono](https://hono.dev) API running in the same Worker.
+A full-stack personal cruise advisor site on Cloudflare Workers: a React front end (Vite)
+served as static assets, with a [Hono](https://hono.dev) API running in the same Worker.
 
 ```
-src/          React app (client)
-worker/       Hono API — handles /api/*
-wrangler.jsonc  Worker + static assets config
+src/              React app (client), Cruise Quiz, deals, routes, SEO landing pages
+worker/           Hono API — handles /api/*
+scripts/          Post-build SEO prerendering for landing & legal routes
+public/           Brand logos, photography, og-share.jpg, robots.txt, sitemap.xml
+wrangler.jsonc    Worker + static assets + D1 + Email Service config
 ```
 
 ## Develop
@@ -15,29 +17,55 @@ wrangler.jsonc  Worker + static assets config
 npm install
 npm run dev        # Vite dev server running your Worker in the Workers runtime
 npm run typecheck
-npm run build
+npm run build      # typecheck, Vite build, and static SEO prerendering
 ```
 
 Everything except `/api/*` is served as a static asset (unknown paths fall back to
 `index.html`). `/api/*` goes to `worker/index.ts`.
 
-## Inquiries
+## Personalizing site details
 
-The homepage has two forms, the cruise finder and the "get help" form. Both POST to
-`/api/inquiries`. Nothing is ever booked automatically: every inquiry is a request for
-the owner to review and book personally. Each inquiry is logged to Workers Logs
-(`"event":"inquiry"`) and stored in D1, and an alert email goes to the owner.
+- **`src/site.ts`** — Fill in `advisorName`, `advisorBio`, `advisorPhoto`, `phone`, `email`,
+  `clia`, `bookingCallUrl` (e.g. Calendly/Cal.com), `cfAnalyticsToken` (optional Cloudflare
+  Web Analytics token), and `TESTIMONIALS` once you have real quotes. Any empty field is
+  hidden cleanly.
+- **`src/deals.ts`** — Edit `FEATURED_DEALS` whenever seasonal promos or featured sailings change.
+- **`src/routes.ts`** — Edit FAQs, the 7-point cruiser checklist, partner lines, and the 6 SEO
+  guide pages (`/alaska-cruises`, `/caribbean-cruises`, `/mediterranean-cruises`,
+  `/river-cruises`, `/group-cruises`, `/first-time-cruisers`). Keep `scripts/prerender-routes.mjs`
+  in sync when changing route titles, descriptions, or FAQs.
 
-Alert emails use Cloudflare Email Service (the `SEND_EMAIL` binding). To turn them on:
-1. In the Cloudflare dashboard, set up Email Service (Email Routing is enough) on
-   atlasodysseytravels.com and add the alert address as a verified destination address.
-2. Set the `ALERT_TO` secret to that address (`wrangler secret put ALERT_TO`, or Worker
-   settings > Variables and Secrets). Optional: `ALERT_FROM` (defaults to
-   alerts@atlasodysseytravels.com).
+## Inquiries, confirmations & alerts
 
-Until both are done, alerts are skipped and inquiries are still stored.
+The site sends inquiries (`kind`: `"search"`, `"help"`, `"call"`, `"quiz"`) to
+`POST /api/inquiries`. Nothing is ever booked automatically: every inquiry is a request
+for the owner to review and book personally ($0 client planning fee). Each inquiry is logged
+to Workers Logs (`"event":"inquiry"`) and stored in D1 (`cruise_inquiries`).
+
+Alert emails and client confirmations use Cloudflare Email Service (`SEND_EMAIL` binding):
+1. Set up Email Service (Email Routing is enough for owner alerts; full Email Service is
+   required to send confirmations to external visitor addresses) on `atlasodysseytravels.com`
+   and verify your alert destination address.
+2. Set `ALERT_TO` as a secret (`wrangler secret put ALERT_TO`, or Worker settings > Variables
+   and Secrets).
+3. Optional vars/secrets:
+   - `ALERT_FROM` (defaults to `alerts@atlasodysseytravels.com`)
+   - `REPLY_TO` (public reply-to address on client confirmation emails; `ALERT_TO` is never exposed)
+   - `BOOKING_CALL_URL` (Calendly/Cal.com link included in client confirmation emails)
 
 Read stored inquiries with `GET /api/inquiries` and `Authorization: Bearer <ADMIN_TOKEN>`.
+
+## Checklist & deal-alert subscribers
+
+The free 7-point First-Time Cruiser Checklist band posts to `POST /api/subscribe` and stores
+signups in D1 (`cruise_subscribers`). Read subscribers with `GET /api/subscribers` and
+`Authorization: Bearer <ADMIN_TOKEN>`.
+
+## Funnel events
+
+Client interactions (quiz starts/completions, card opens, fallback requests, deal opens,
+checklist unlocks, call CTAs) send anonymous, cookie-free events to `POST /api/events`,
+which logs `"event":"funnel"` to Workers Logs with zero personal data.
 
 ## Live cruise search
 
@@ -88,7 +116,7 @@ Coordinates are © OpenStreetMap contributors (ODbL); the map shows that credit.
 ## Deploy
 
 ```bash
-npm run deploy     # builds, then `wrangler deploy`
+npm run deploy     # builds (with static SEO prerendering), then `wrangler deploy`
 ```
 
 The target Cloudflare account isn't pinned in `wrangler.jsonc` yet. Deploy needs either

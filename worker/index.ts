@@ -21,6 +21,11 @@ type Bindings = Env & {
   SEND_EMAIL?: SendEmail;
   ALERT_TO?: string;
   ALERT_FROM?: string;
+  // Optional public reply-to email for client confirmation emails (never falls back to
+  // ALERT_TO so the owner's private inbox is never exposed to visitors).
+  REPLY_TO?: string;
+  // Optional booking calendar link included in client confirmation emails.
+  BOOKING_CALL_URL?: string;
 };
 
 const app = new Hono<{ Bindings: Bindings }>();
@@ -468,9 +473,17 @@ app.post("/api/geocode", async (c) => {
 
 // Every cruise request comes through here. Nothing is ever booked automatically:
 // each inquiry is a request for the owner to review and book by hand.
-type InquiryKind = "search" | "help";
+type InquiryKind = "search" | "help" | "call" | "quiz";
+
+const INQUIRY_KINDS: Record<InquiryKind, { label: string; heading: string }> = {
+  search: { label: "cruise request", heading: "New cruise request from the website." },
+  help: { label: "help request", heading: "New help request from the website." },
+  call: { label: "15-min call request", heading: "New 15-minute call request from the website." },
+  quiz: { label: "cruise quiz match", heading: "New cruise quiz submission from the website." },
+};
 
 // Created on first use; Workers Builds only runs `wrangler deploy`, not D1 migrations.
+// Keep these exact 14 columns so existing live D1 tables never break without migrations.
 const INQUIRIES_SCHEMA = `CREATE TABLE IF NOT EXISTS cruise_inquiries (
   id TEXT PRIMARY KEY,
   received_at TEXT NOT NULL,
@@ -487,6 +500,28 @@ const INQUIRIES_SCHEMA = `CREATE TABLE IF NOT EXISTS cruise_inquiries (
   budget TEXT,
   cruise_line TEXT
 )`;
+
+const SUBSCRIBERS_SCHEMA = `CREATE TABLE IF NOT EXISTS cruise_subscribers (
+  id TEXT PRIMARY KEY,
+  subscribed_at TEXT NOT NULL,
+  email TEXT NOT NULL UNIQUE,
+  name TEXT,
+  interest TEXT,
+  travel_window TEXT,
+  source TEXT
+)`;
+
+const ALLOWED_EVENTS = new Set([
+  "quiz_started",
+  "quiz_completed",
+  "card_opened",
+  "search_fallback_inquiry",
+  "call_cta_clicked",
+  "deal_opened",
+  "guide_unlocked",
+  "partner_clicked",
+  "destination_opened",
+]);
 
 const MAX = { name: 120, email: 200, phone: 40, message: 4000, field: 120 };
 
@@ -506,7 +541,7 @@ app.post("/api/inquiries", async (c) => {
   if (str(body.website, 200)) return c.json({ ok: true });
 
   const kind = body.kind as InquiryKind;
-  if (kind !== "search" && kind !== "help") {
+  if (!(kind in INQUIRY_KINDS)) {
     return c.json({ error: "Invalid request." }, 400);
   }
 
@@ -569,8 +604,13 @@ app.post("/api/inquiries", async (c) => {
     console.error("Failed to store inquiry", inquiry.id, err);
   }
 
-  // Email the owner in the background so the visitor isn't kept waiting.
-  c.executionCtx.waitUntil(sendInquiryAlert(c.env, inquiry));
+  // Email the owner and send the visitor a confirmation in the background.
+  c.executionCtx.waitUntil(
+    Promise.allSettled([
+      sendInquiryAlert(c.env, inquiry),
+      sendClientConfirmation(c.env, inquiry),
+    ]),
+  );
 
   return c.json({ ok: true, id: inquiry.id });
 });
@@ -599,9 +639,10 @@ const PREF_LABELS: [string, string][] = [
 async function sendInquiryAlert(env: Bindings, inquiry: Inquiry): Promise<void> {
   if (!env.SEND_EMAIL || !env.ALERT_TO) return; // Alerts not set up yet.
 
+  const meta = INQUIRY_KINDS[inquiry.kind];
   const opt = (value: string, label: string) => (value ? `${label}: ${value}` : null);
   const lines = [
-    inquiry.kind === "help" ? "New help request from the website." : "New cruise request from the website.",
+    meta.heading,
     "",
     `Name: ${inquiry.name}`,
     `Email: ${inquiry.email}`,
@@ -619,12 +660,56 @@ async function sendInquiryAlert(env: Bindings, inquiry: Inquiry): Promise<void> 
       from: { name: "Atlas Odyssey website", email: env.ALERT_FROM || "alerts@atlasodysseytravels.com" },
       to: env.ALERT_TO,
       replyTo: inquiry.email,
-      subject: `New ${inquiry.kind === "help" ? "help request" : "cruise request"} from ${inquiry.name.replace(/\s+/g, " ")}`,
+      subject: `New ${meta.label} from ${inquiry.name.replace(/\s+/g, " ")}`,
       text: lines.join("\n"),
     });
   } catch (err) {
     // The inquiry is already logged and stored, so a failed alert loses nothing.
     console.error("Failed to send inquiry alert", inquiry.id, err);
+  }
+}
+
+async function sendClientConfirmation(env: Bindings, inquiry: Inquiry): Promise<void> {
+  // Only attempt once Email Service is configured; never fall back replyTo to ALERT_TO.
+  if (!env.SEND_EMAIL || !env.ALERT_TO) return;
+
+  const firstName = inquiry.name.split(/\s+/)[0] || "there";
+  const prefLines = PREF_LABELS.map(([key, label]) =>
+    inquiry.preferences[key] ? `- ${label}: ${inquiry.preferences[key]}` : null,
+  ).filter((l): l is string => l !== null);
+
+  const lines = [
+    `Hi ${firstName},`,
+    "",
+    "Thanks for reaching out to Atlas Odyssey! I received your request and I'm reviewing it personally.",
+    "",
+    "Here is what happens next:",
+    "- I check real-time cabin availability, current fares, and eligible discounts (resident, past-guest, military, or onboard credit).",
+    "- I'll send you clear options and honest recommendations, usually within one business day.",
+    "- There is $0 booking or planning fee — you pay the same price as booking direct, and nothing is ever booked without your approval.",
+    ...(prefLines.length ? ["", "What you shared:", ...prefLines] : []),
+    ...(env.BOOKING_CALL_URL
+      ? ["", `Prefer a quick chat? Pick a time for a free 15-minute cruise call: ${env.BOOKING_CALL_URL}`]
+      : []),
+    "",
+    `Reference: ${inquiry.id}`,
+    "",
+    "Warm regards,",
+    "Atlas Odyssey",
+    "https://atlasodysseytravels.com",
+  ];
+
+  try {
+    await env.SEND_EMAIL.send({
+      from: { name: "Atlas Odyssey", email: env.ALERT_FROM || "alerts@atlasodysseytravels.com" },
+      to: inquiry.email,
+      ...(env.REPLY_TO ? { replyTo: env.REPLY_TO } : {}),
+      subject: "We received your cruise request — Atlas Odyssey",
+      text: lines.join("\n"),
+    });
+  } catch (err) {
+    // Email Routing alone only allows verified destinations; full Email Service sends externally.
+    console.warn("Skipped/failed client confirmation email", inquiry.id, err);
   }
 }
 
@@ -639,6 +724,123 @@ app.get("/api/inquiries", async (c) => {
     "SELECT * FROM cruise_inquiries ORDER BY received_at DESC LIMIT 200",
   ).all();
   return c.json({ inquiries: results });
+});
+
+// ---------------------------------------------------------------------------
+// Checklist & deal-alert email subscriptions.
+// ---------------------------------------------------------------------------
+app.post("/api/subscribe", async (c) => {
+  let body: Record<string, unknown>;
+  try {
+    body = await c.req.json();
+  } catch {
+    return c.json({ error: "Invalid request." }, 400);
+  }
+
+  // Honeypot field: real visitors never fill it in.
+  if (str(body.website, 200)) return c.json({ ok: true });
+
+  const email = str(body.email, MAX.email).toLowerCase();
+  if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+    return c.json({ error: "Please enter a valid email address." }, 400);
+  }
+
+  const sub = {
+    id: crypto.randomUUID(),
+    subscribedAt: new Date().toISOString(),
+    email,
+    name: str(body.name, MAX.name),
+    interest: str(body.interest, MAX.field),
+    travelWindow: str(body.travelWindow, MAX.field),
+    source: str(body.source, MAX.field) || "checklist",
+  };
+
+  console.log(JSON.stringify({ event: "subscriber", ...sub }));
+
+  try {
+    await c.env.DB.batch([
+      c.env.DB.prepare(SUBSCRIBERS_SCHEMA),
+      c.env.DB.prepare(
+        `INSERT INTO cruise_subscribers
+           (id, subscribed_at, email, name, interest, travel_window, source)
+         VALUES (?, ?, ?, ?, ?, ?, ?)
+         ON CONFLICT(email) DO UPDATE SET
+           subscribed_at = excluded.subscribed_at,
+           name = COALESCE(NULLIF(excluded.name, ''), name),
+           interest = COALESCE(NULLIF(excluded.interest, ''), interest),
+           travel_window = COALESCE(NULLIF(excluded.travel_window, ''), travel_window),
+           source = excluded.source`,
+      ).bind(
+        sub.id,
+        sub.subscribedAt,
+        sub.email,
+        sub.name,
+        sub.interest,
+        sub.travelWindow,
+        sub.source,
+      ),
+    ]);
+  } catch (err) {
+    console.error("Failed to store subscriber", sub.id, err);
+  }
+
+  if (c.env.SEND_EMAIL && c.env.ALERT_TO) {
+    c.executionCtx.waitUntil(
+      c.env.SEND_EMAIL.send({
+        from: { name: "Atlas Odyssey website", email: c.env.ALERT_FROM || "alerts@atlasodysseytravels.com" },
+        to: c.env.ALERT_TO,
+        subject: `New deal-alert subscriber: ${sub.email}`,
+        text: [
+          "New checklist / deal-alert subscriber.",
+          "",
+          `Email: ${sub.email}`,
+          sub.name ? `Name: ${sub.name}` : null,
+          sub.interest ? `Interest: ${sub.interest}` : null,
+          sub.travelWindow ? `Travel window: ${sub.travelWindow}` : null,
+          `Source: ${sub.source}`,
+          `Subscribed ${sub.subscribedAt}`,
+        ]
+          .filter((l): l is string => l !== null)
+          .join("\n"),
+      }).catch((err) => console.error("Failed to send subscriber alert", sub.id, err)),
+    );
+  }
+
+  return c.json({ ok: true });
+});
+
+// Read subscribers: GET /api/subscribers with `Authorization: Bearer <ADMIN_TOKEN>`.
+app.get("/api/subscribers", async (c) => {
+  const token = c.env.ADMIN_TOKEN;
+  if (!token || c.req.header("authorization") !== `Bearer ${token}`) {
+    return c.json({ error: "Unauthorized" }, 401);
+  }
+  await c.env.DB.prepare(SUBSCRIBERS_SCHEMA).run();
+  const { results } = await c.env.DB.prepare(
+    "SELECT * FROM cruise_subscribers ORDER BY subscribed_at DESC LIMIT 200",
+  ).all();
+  return c.json({ subscribers: results });
+});
+
+// ---------------------------------------------------------------------------
+// Lightweight, cookie-free funnel events (Workers Logs only, zero PII).
+// ---------------------------------------------------------------------------
+app.post("/api/events", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  const name = str(body?.name, 60);
+  if (!ALLOWED_EVENTS.has(name)) {
+    return c.json({ error: "Unknown event." }, 400);
+  }
+  console.log(
+    JSON.stringify({
+      event: "funnel",
+      name,
+      label: str(body?.label, 80),
+      path: str(body?.path, 120),
+      at: new Date().toISOString(),
+    }),
+  );
+  return c.json({ ok: true });
 });
 
 app.notFound((c) => c.json({ error: "Not found" }, 404));

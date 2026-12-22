@@ -46,22 +46,33 @@ export function PrivacyPage() {
       <ul>
         <li>
           <strong>Details you send us:</strong> your name, email address, phone number (if
-          you give it), how you'd like to be contacted, and your message.
+          you give it), cabin preference, how you'd like to be contacted, and your message.
         </li>
         <li>
-          <strong>Cruise preferences:</strong> destination, travel dates, length, number of
-          guests, budget and preferred cruise line.
+          <strong>Cruise preferences &amp; quiz answers:</strong> destination, travel dates,
+          length, number of guests, budget, travel style, and preferred cruise line.
         </li>
         <li>
-          <strong>Technical data:</strong> our hosting provider keeps basic server logs, such
-          as IP address, browser type and the pages requested, to run and protect the site.
+          <strong>Checklist &amp; deal-alert signups (optional):</strong> if you subscribe
+          to our free first-time cruiser checklist or occasional cruise deal alerts, we store
+          your email address and any optional travel interest or window you share.
+        </li>
+        <li>
+          <strong>Technical &amp; aggregate usage data:</strong> our hosting provider keeps
+          basic server logs, such as IP address (hashed for search rate-limiting), browser
+          type, and pages requested. We also log anonymous, cookie-free interaction counts
+          (like quiz completions) without storing personal information.
         </li>
       </ul>
       <p>We don't use advertising cookies, and we don't sell your information.</p>
 
       <h2>How we use it</h2>
       <ul>
-        <li>To answer your questions and send you cruise options.</li>
+        <li>To answer your questions, confirm live fares, and send you cruise options.</li>
+        <li>
+          To send optional cruise checklists or seasonal deal alerts when you ask for them
+          (reply or contact us anytime to opt out).
+        </li>
         <li>To make bookings you approve, with the cruise line or travel supplier.</li>
         <li>To keep records the law requires and to protect the site from abuse.</li>
       </ul>
@@ -73,29 +84,33 @@ export function PrivacyPage() {
           or book a trip, and only what they need to do it.
         </li>
         <li>
-          <strong>Service providers</strong> that run the site for us: Cloudflare (hosting
-          and data storage) and Google (the live cruise search sends your search
-          preferences, never your name or contact details, to Google's Gemini service; the
-          site's fonts also load from Google).
+          <strong>Service providers</strong> that run the site for us: Cloudflare (hosting,
+          email delivery, and data storage) and Google (the live cruise search sends your
+          search preferences, never your name or contact details, to Google's Gemini service;
+          the site's fonts also load from Google).
         </li>
         <li>Authorities, when the law requires it.</li>
       </ul>
 
       <h2>How long we keep it</h2>
       <p>
-        We keep inquiries for as long as we need them to help you and to meet legal and
-        accounting requirements, then delete them.
+        We keep inquiries and subscriber signups only as long as we need them to help you,
+        send updates you requested, and meet legal and accounting requirements, then delete
+        them.
       </p>
 
       <h2>Your choices</h2>
       <p>
-        You can ask to see, correct or delete the information we hold about you. Contact us
-        and we'll respond within 30 days. Depending on where you live, such as California
-        or the EU, you may have additional rights under local law.
+        You can ask to see, correct, unsubscribe from, or delete the information we hold
+        about you. Contact us and we'll respond within 30 days. Depending on where you live,
+        such as California or the EU, you may have additional rights under local law.
       </p>
 
       <h2>Children</h2>
-      <p>This site isn't meant for children under 13, and we don't knowingly collect their information.</p>
+      <p>
+        This site isn't meant for children under 13, and we don't knowingly collect their
+        information.
+      </p>
 
       <h2>Changes</h2>
       <p>If we change this policy, we'll update the date at the top of this page.</p>
@@ -119,11 +134,13 @@ export function TermsPage() {
         with you when you ask us to find or book a cruise.
       </p>
 
-      <h2>Our role</h2>
+      <h2>Our role &amp; fees</h2>
       <p>
         We act as your agent in arranging travel with cruise lines and other suppliers. We
         don't operate ships, flights or hotels. Your contract for travel is with the
-        supplier, and their terms and conditions apply to your trip.
+        supplier, and their terms and conditions apply to your trip. We charge $0 client
+        booking or planning fee for cruise reservations; we are compensated by supplier
+        commissions.
       </p>
 
       <h2>Search results and prices</h2>
