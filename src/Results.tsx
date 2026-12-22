@@ -108,6 +108,8 @@ export default function Results({
     `${prefs.guests} ${prefs.guests === "1" ? "guest" : "guests"}`,
     prefs.budget || "Any budget",
     prefs.cruiseLine || "Any cruise line",
+    // What matters most, when they said (each answer is worded to stand alone).
+    ...[prefs.travellers, prefs.focus, prefs.foodDrink, prefs.evenings].filter(Boolean),
   ];
   const guests = Number.parseInt(prefs.guests, 10) || 1;
 
@@ -189,6 +191,9 @@ function ResultCard({
   prefs: Preferences;
 }) {
   const s = match.sailing;
+  const priorities = [prefs.travellers, prefs.focus, prefs.foodDrink, prefs.evenings]
+    .filter(Boolean)
+    .join(", ");
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<SubmitState>({ state: "idle" });
 
@@ -209,6 +214,7 @@ function ResultCard({
           `${s.from > 0 ? `from ${money(s.from)} pp` : "price not found"}` +
           `${s.from > 0 && s.cabin ? ` for ${s.cabin}` : ""})` +
           (s.sourceUrl ? `\nSource: ${s.sourceUrl}` : "") +
+          (priorities ? `\nWhat matters most: ${priorities}` : "") +
           (note ? `\n\n${note}` : ""),
         preferences: prefs,
       }),

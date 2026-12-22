@@ -4,6 +4,7 @@ import {
   CRUISE_LINES,
   DESTINATIONS,
   LENGTHS,
+  PRIORITIES,
   sendInquiry,
   upcomingMonths,
   type Preferences,
@@ -19,6 +20,10 @@ const EMPTY_PREFS: Preferences = {
   guests: "2",
   budget: "",
   cruiseLine: "",
+  travellers: "",
+  focus: "",
+  foodDrink: "",
+  evenings: "",
 };
 
 const FEATURED = [
@@ -175,8 +180,9 @@ function CruiseFinder({
           <p className="eyebrow">Cruise finder</p>
           <h2 id="find-title">Search for your cruise</h2>
           <p className="section__lede">
-            Choose what matters to you and see suggested sailings right away.
-            When one catches your eye, we'll check the best fare and send you the details.
+            Tell us what you're after, from the destination to the kind of ship, and see
+            suggested sailings right away. When one catches your eye, we'll check the best
+            fare and send you the details.
           </p>
         </div>
 
@@ -224,6 +230,45 @@ function CruiseFinder({
                 options={CRUISE_LINES}
                 placeholder="No preference"
               />
+            </fieldset>
+
+            <div className="finder__divider" />
+
+            <fieldset className="priorities">
+              <legend className="priorities__title">
+                What matters most to you?
+                <span>
+                  Optional. Your answers decide which cruise line and ship we suggest.
+                </span>
+              </legend>
+              <div className="priorities__grid">
+                {PRIORITIES.map((q) => (
+                  <div
+                    key={q.key}
+                    className="priority"
+                    role="radiogroup"
+                    aria-labelledby={`priority-${q.key}`}
+                  >
+                    <p className="priority__q" id={`priority-${q.key}`}>
+                      {q.question}
+                    </p>
+                    <div className="pills">
+                      {["", ...q.options].map((o) => (
+                        <label key={o || "none"} className="pill">
+                          <input
+                            type="radio"
+                            name={q.key}
+                            value={o}
+                            checked={prefs[q.key] === o}
+                            onChange={set(q.key)}
+                          />
+                          <span>{o || "No preference"}</span>
+                        </label>
+                      ))}
+                    </div>
+                  </div>
+                ))}
+              </div>
             </fieldset>
 
             <div className="form__footer">

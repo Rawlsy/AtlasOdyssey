@@ -63,8 +63,15 @@ Reply with ONLY a JSON array (no prose, no markdown fences) of 3 to 5 objects wi
 - "sailingDates": the exact dates of the one sailing the price below applies to, e.g. "Jun 21 - Jun 28, 2027", or null if you could not find them
 - "cabin": the cabin category that price is for, e.g. "Interior", or null
 - "from": the per-person fare in USD (integer) for that exact sailing and cabin, or null if you could not find one
-- "highlight": one sentence on why it suits this traveller
+- "highlight": one sentence on why it suits this traveller; when they gave priorities, name the specific features of this ship that match them
 - "url": the page you found it on, or null
+
+The traveller may also say what matters most to them. Those priorities are the main reason to pick one cruise line and ship over another, so let them decide which ones you choose:
+- Adults or family: "Adults only" means a ship or line that does not carry children. "Family friendly" means kids' clubs, family cabins and activities for all ages. Never suggest a family ship to someone who wants adults only, or an adults-only ship to a family.
+- Sea days or ports: "The high seas" means the ship is the holiday, so choose big, feature-packed ships and itineraries with several days at sea. "Great ports" means more time ashore, so choose itineraries with many ports, late departures or overnights, and lines known for destinations.
+- Food and drink: choose by the ship's real dining and bar lineup, such as specialty restaurants, included dining, bars and drinks packages.
+- Evenings: "Nightlife" means shows, clubs and late-night bars, "Casino" means a large casino, and "Quiet evenings" means a calm, relaxed ship.
+Use Google Search to confirm each ship's current policies and venues before suggesting it. If they gave no priorities, say in "highlight" what the ship is best at.
 
 The price, sailingDates and cabin must all describe the same sailing. If you cannot tell which dates or cabin a price belongs to, set "from" to null rather than guessing. When several dates are listed, choose the cheapest one in the traveller's requested month.
 Only include sailings you actually found. Never invent ships, dates or prices. If nothing matches, reply [].`;
@@ -187,6 +194,16 @@ async function shortHash(text: string): Promise<string> {
   return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// The "what matters most" answers the cruise finder offers (src/inquiry.ts, PRIORITIES). Only these exact
+// values reach the prompt: anything else is dropped, so nobody can slip free text in or fill the cache with
+// made-up variations. Keep in sync with the front end.
+const PRIORITY_CHOICES: Record<string, readonly string[]> = {
+  travellers: ["Adults only", "Family friendly"],
+  focus: ["The high seas", "Great ports", "A bit of both"],
+  foodDrink: ["Great food", "Great drinks", "Food and drinks"],
+  evenings: ["Nightlife", "Casino", "Nightlife and casino", "Quiet evenings"],
+};
+
 app.post("/api/search", async (c) => {
   if (!c.env.GEMINI_API_KEY) {
     return c.json({ error: "Live search isn't configured." }, 503);
@@ -202,9 +219,17 @@ app.post("/api/search", async (c) => {
       ["Length", "length"],
       ["Budget", "budget"],
       ["Preferred cruise line", "cruiseLine"],
+      ["Adults or family", "travellers"],
+      ["Sea days or ports", "focus"],
+      ["Food and drink", "foodDrink"],
+      ["Evenings", "evenings"],
     ] as const
   )
-    .map(([label, key]) => [label, str(prefs[key], MAX.field)] as const)
+    .map(([label, key]) => {
+      const v = str(prefs[key], MAX.field);
+      const allowed = PRIORITY_CHOICES[key];
+      return [label, allowed && !allowed.includes(v) ? "" : v] as const;
+    })
     .filter(([, v]) => v);
   // "v2": answers cached before sailing dates and cabin were returned must not be reused.
   const cacheKey = "v2|" + (wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any");
