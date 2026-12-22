@@ -1,4 +1,6 @@
 import { Hono } from "hono";
+import { buildIndex, candidates, centroid, lookupPort, pickNearest, sanitizePlaces, type Point } from "./geo";
+import { PORTS } from "./ports";
 
 // Cloudflare Worker entry. Requests to /api/* land here (see `run_worker_first`
 // in wrangler.jsonc); every other request is served as a static asset.
@@ -63,10 +65,20 @@ Reply with ONLY a JSON array (no prose, no markdown fences) of 3 to 5 objects wi
 - "departs": departure port, string
 - "ports": array of the main ports of call, strings
 - "departureMonth": e.g. "March 2027"
-- "from": lowest per-person fare in USD as an integer, or null if you could not find one
-- "highlight": one sentence on why it suits this traveller
+- "sailingDates": the exact dates of the one sailing the price below applies to, e.g. "Jun 21 - Jun 28, 2027", or null if you could not find them
+- "cabin": the cabin category that price is for, e.g. "Interior", or null
+- "from": the per-person fare in USD (integer) for that exact sailing and cabin, or null if you could not find one
+- "highlight": one sentence on why it suits this traveller; when they gave priorities, name the specific features of this ship that match them
 - "url": the page you found it on, or null
 
+The traveller may also say what matters most to them. Those priorities are the main reason to pick one cruise line and ship over another, so let them decide which ones you choose:
+- Adults or family: "Adults only" means a ship or line that does not carry children. "Family friendly" means kids' clubs, family cabins and activities for all ages. Never suggest a family ship to someone who wants adults only, or an adults-only ship to a family.
+- Sea days or ports: "The high seas" means the ship is the holiday, so choose big, feature-packed ships and itineraries with several days at sea. "Great ports" means more time ashore, so choose itineraries with many ports, late departures or overnights, and lines known for destinations.
+- Food and drink: choose by the ship's real dining and bar lineup, such as specialty restaurants, included dining, bars and drinks packages.
+- Evenings: "Nightlife" means shows, clubs and late-night bars, "Casino" means a large casino, and "Quiet evenings" means a calm, relaxed ship.
+Use Google Search to confirm each ship's current policies and venues before suggesting it. If they gave no priorities, say in "highlight" what the ship is best at.
+
+The price, sailingDates and cabin must all describe the same sailing. If you cannot tell which dates or cabin a price belongs to, set "from" to null rather than guessing. When several dates are listed, choose the cheapest one in the traveller's requested month.
 Only include sailings you actually found. Never invent ships, dates or prices. If nothing matches, reply [].`;
 
 type GeminiResponse = {
@@ -87,6 +99,8 @@ type LiveCruise = {
   departs: string;
   ports: string[];
   departureMonth: string;
+  sailingDates: string;
+  cabin: string;
   from: number | null;
   highlight: string;
   url: string | null;
@@ -125,6 +139,8 @@ function parseCruises(text: string): LiveCruise[] {
         ? o.ports.slice(0, 8).map((p) => str(p, 60)).filter(Boolean)
         : [],
       departureMonth: str(o.departureMonth, 40),
+      sailingDates: str(o.sailingDates, 60),
+      cabin: str(o.cabin, 40),
       from: from > 0 && from < 1_000_000 ? from : null,
       highlight: str(o.highlight, 240),
       // Only pass through real web links.
@@ -183,6 +199,16 @@ async function shortHash(text: string): Promise<string> {
   return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
 }
 
+// The "what matters most" answers the cruise finder offers (src/inquiry.ts, PRIORITIES). Only these exact
+// values reach the prompt: anything else is dropped, so nobody can slip free text in or fill the cache with
+// made-up variations. Keep in sync with the front end.
+const PRIORITY_CHOICES: Record<string, readonly string[]> = {
+  travellers: ["Adults only", "Family friendly"],
+  focus: ["The high seas", "Great ports", "A bit of both"],
+  foodDrink: ["Great food", "Great drinks", "Food and drinks"],
+  evenings: ["Nightlife", "Casino", "Nightlife and casino", "Quiet evenings"],
+};
+
 app.post("/api/search", async (c) => {
   if (!c.env.GEMINI_API_KEY) {
     return c.json({ error: "Live search isn't configured." }, 503);
@@ -198,11 +224,20 @@ app.post("/api/search", async (c) => {
       ["Length", "length"],
       ["Budget", "budget"],
       ["Preferred cruise line", "cruiseLine"],
+      ["Adults or family", "travellers"],
+      ["Sea days or ports", "focus"],
+      ["Food and drink", "foodDrink"],
+      ["Evenings", "evenings"],
     ] as const
   )
-    .map(([label, key]) => [label, str(prefs[key], MAX.field)] as const)
+    .map(([label, key]) => {
+      const v = str(prefs[key], MAX.field);
+      const allowed = PRIORITY_CHOICES[key];
+      return [label, allowed && !allowed.includes(v) ? "" : v] as const;
+    })
     .filter(([, v]) => v);
-  const cacheKey = wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any";
+  // "v2": answers cached before sailing dates and cabin were returned must not be reused.
+  const cacheKey = "v2|" + (wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any");
 
   const db = c.env.DB;
   const now = new Date();
@@ -300,6 +335,140 @@ app.post("/api/search", async (c) => {
       .catch((err) => console.error("Cache write failed", err));
   }
   return c.json({ cruises });
+});
+
+// ---------------------------------------------------------------------------
+// Route maps: place name -> coordinates. No AI and no tokens involved.
+// ---------------------------------------------------------------------------
+// Almost every stop on a cruise is one of a few hundred well-known ports, which are built
+// into the worker (ports.ts, generated by scripts/build-ports.mjs). Anything else is looked up
+// once on OpenStreetMap's Nominatim, remembered in D1, and never looked up again.
+const PORT_INDEX = buildIndex(PORTS);
+const NOMINATIM_UA = "AtlasOdysseyMap/1.0 (cruise route maps; https://atlasodysseytravels.com)";
+const GEO_POSITIVE_TTL = 90 * 24 * 60 * 60;
+const GEO_NEGATIVE_TTL = 7 * 24 * 60 * 60;
+// Nominatim's policy is at most 1 request per second, so lookups are spaced out and capped.
+const GEO_LIVE_PER_REQUEST = 3;
+const GEO_HOURLY_PER_IP = 20;
+const GEO_DAILY_CAP = 150;
+
+let geoTableReady = false;
+async function ensureGeoTable(db: D1Database) {
+  if (geoTableReady) return;
+  // lat/lon are NULL when we looked and found nothing, so misses aren't retried every time.
+  await db
+    .prepare(
+      "CREATE TABLE IF NOT EXISTS geocode_cache (key TEXT PRIMARY KEY, lat REAL, lon REAL, label TEXT, created_at INTEGER NOT NULL)",
+    )
+    .run();
+  geoTableReady = true;
+}
+
+async function nominatimSearch(query: string): Promise<Point[]> {
+  const res = await fetch(
+    "https://nominatim.openstreetmap.org/search?format=json&limit=5&q=" + encodeURIComponent(query),
+    { headers: { "user-agent": NOMINATIM_UA, "accept-language": "en" } },
+  );
+  if (!res.ok) throw new Error(`Nominatim ${res.status}`);
+  const rows = (await res.json()) as { lat: string; lon: string; name?: string; display_name?: string }[];
+  return rows
+    .map((r) => ({
+      lat: Number(r.lat),
+      lon: Number(r.lon),
+      name: r.name || (r.display_name ?? "").split(",")[0] || query,
+    }))
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lon));
+}
+
+// Fills in `points[i]` for the stops the built-in port list didn't know.
+async function resolveUnknownStops(
+  env: Bindings,
+  ipHash: string,
+  places: string[],
+  points: (Point | null)[],
+  missing: number[],
+  notes: string[],
+) {
+  const db = env.DB;
+  // The lookup budgets share the search_limits table, which the search route normally creates.
+  await Promise.all([ensureGeoTable(db), ensureSearchTables(db)]);
+  const now = new Date();
+  const nowSec = Math.floor(now.getTime() / 1000);
+  const hourBucket = `geoip:${ipHash}:${now.toISOString().slice(0, 13)}`;
+  const dayBucket = `geo:${now.toISOString().slice(0, 10)}`;
+  let liveLeft = GEO_LIVE_PER_REQUEST;
+  let spaced = false;
+
+  for (const i of missing) {
+    const guess = candidates(places[i])[0];
+    const known = points.filter((p): p is Point => p !== null);
+    const near = centroid(known);
+    // "Victoria" means different places on different routes, so the cache is keyed by the
+    // rough part of the world the rest of the route is in as well as by the name.
+    const key = near ? `${guess}|${Math.round(near.lat / 30)},${Math.round(near.lon / 30)}` : guess;
+
+    const row = await db
+      .prepare("SELECT lat, lon, label, created_at FROM geocode_cache WHERE key = ?")
+      .bind(key)
+      .first<{ lat: number | null; lon: number | null; label: string | null; created_at: number }>();
+    if (row && row.created_at > nowSec - (row.lat === null ? GEO_NEGATIVE_TTL : GEO_POSITIVE_TTL)) {
+      if (row.lat !== null && row.lon !== null) points[i] = { lat: row.lat, lon: row.lon, name: row.label ?? guess };
+      continue;
+    }
+
+    if (liveLeft <= 0) continue;
+    if (!(await takeSlot(db, hourBucket, GEO_HOURLY_PER_IP))) {
+      notes.push("hourly lookup limit reached");
+      break;
+    }
+    if (!(await takeSlot(db, dayBucket, GEO_DAILY_CAP))) {
+      await releaseSlot(db, hourBucket);
+      notes.push("daily lookup limit reached");
+      break;
+    }
+    liveLeft--;
+    if (spaced) await new Promise((resolve) => setTimeout(resolve, 1100));
+    spaced = true;
+
+    let options: Point[];
+    try {
+      options = await nominatimSearch(guess);
+    } catch (err) {
+      // Not remembered: a temporary failure shouldn't hide the stop for a week.
+      console.error("Geocode lookup failed", guess, err);
+      notes.push(`${guess}: ${String(err).slice(0, 100)}`);
+      continue;
+    }
+    const best = pickNearest(options, near);
+    if (best) points[i] = best;
+    await db
+      .prepare("INSERT OR REPLACE INTO geocode_cache (key, lat, lon, label, created_at) VALUES (?, ?, ?, ?, ?)")
+      .bind(key, best?.lat ?? null, best?.lon ?? null, best?.name ?? null, nowSec)
+      .run()
+      .catch((err) => console.error("Geocode cache write failed", err));
+  }
+}
+
+app.post("/api/geocode", async (c) => {
+  const body = (await c.req.json().catch(() => null)) as { places?: unknown } | null;
+  const places = sanitizePlaces(body?.places);
+  if (!places) return c.json({ error: "Send { places: string[] }." }, 400);
+
+  const points: (Point | null)[] = places.map((p) => (p ? lookupPort(PORT_INDEX, p) : null));
+  const missing = places.flatMap((p, i) => (p && !points[i] && candidates(p).length > 0 ? [i] : []));
+  // Why some stops are missing (never any secret); handy when a lookup fails only in production.
+  const notes: string[] = [];
+  if (missing.length > 0) {
+    try {
+      const ipHash = await shortHash(c.req.header("cf-connecting-ip") ?? "unknown");
+      await resolveUnknownStops(c.env, ipHash, places, points, missing, notes);
+    } catch (err) {
+      // The map is a nicety: a database problem just means fewer dots, never a failed card.
+      console.error("Geocode failed", err);
+      notes.push(`lookup failed: ${String(err).slice(0, 120)}`);
+    }
+  }
+  return c.json(notes.length > 0 ? { points, notes } : { points });
 });
 
 // Every cruise request comes through here. Nothing is ever booked automatically:

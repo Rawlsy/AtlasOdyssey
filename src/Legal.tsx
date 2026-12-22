@@ -4,6 +4,7 @@ import { SITE } from "./site";
 function useTitle(title: string, path: string) {
   useEffect(() => {
     document.title = `${title} · ${SITE.name}`;
+    // index.html points the canonical address at the homepage; correct it for this page.
     document.querySelector('link[rel="canonical"]')?.setAttribute("href", `${SITE.url}${path}`);
     window.scrollTo(0, 0);
   }, [title, path]);

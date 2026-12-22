@@ -15,6 +15,10 @@ export type Sailing = {
   from: number; // USD per person; 0 when a live result had no price
   highlight: string;
   sourceUrl?: string; // set on live results
+  // Live results only: the exact dates and cabin the "from" price applies to.
+  // "" means the search couldn't tell; undefined means a sample sailing.
+  sailingDates?: string;
+  cabin?: string;
 };
 
 export const SAILINGS: Sailing[] = [

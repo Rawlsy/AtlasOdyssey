@@ -8,7 +8,7 @@ export const SITE = {
   advisorBio: "",
   advisorPhoto: "",
   phone: "",
-  email: "",
+  email: "atlasodysseytravels@gmail.com",
   clia: "",
   bookingCallUrl: "",
   cfAnalyticsToken: "",

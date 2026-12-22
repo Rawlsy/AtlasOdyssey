@@ -28,6 +28,10 @@ export default function LandingPage({
     guests: page.defaultGuests,
     budget: "",
     cruiseLine: "",
+    travellers: "",
+    focus: "",
+    foodDrink: "",
+    evenings: "",
   });
 
   const months = useMemo(() => upcomingMonths(), []);
@@ -39,6 +43,10 @@ export default function LandingPage({
       guests: page.defaultGuests,
       budget: "",
       cruiseLine: "",
+      travellers: "",
+      focus: "",
+      foodDrink: "",
+      evenings: "",
     };
     const found = suggestSailings(matchPrefs, BUDGETS, LENGTHS).slice(0, 3);
     if (found.length > 0) return found;

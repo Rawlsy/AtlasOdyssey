@@ -7,6 +7,7 @@ import {
   CRUISE_LINES,
   DESTINATIONS,
   LENGTHS,
+  PRIORITIES,
   sendInquiry,
   sendSubscription,
   trackEvent,
@@ -34,6 +35,10 @@ const EMPTY_PREFS: Preferences = {
   guests: "2",
   budget: "",
   cruiseLine: "",
+  travellers: "",
+  focus: "",
+  foodDrink: "",
+  evenings: "",
 };
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -586,6 +591,43 @@ function CruiseFinder({
               options={CRUISE_LINES}
               placeholder="No preference"
             />
+          </fieldset>
+
+          <div className="finder__divider" />
+
+          <fieldset className="priorities">
+            <legend className="priorities__title">
+              What matters most to you?
+              <span>Optional. Your answers decide which cruise line and ship I suggest.</span>
+            </legend>
+            <div className="priorities__grid">
+              {PRIORITIES.map((q) => (
+                <div
+                  key={q.key}
+                  className="priority"
+                  role="radiogroup"
+                  aria-labelledby={`priority-${q.key}`}
+                >
+                  <p className="priority__q" id={`priority-${q.key}`}>
+                    {q.question}
+                  </p>
+                  <div className="pills">
+                    {["", ...q.options].map((o) => (
+                      <label key={o || "none"} className="pill">
+                        <input
+                          type="radio"
+                          name={q.key}
+                          value={o}
+                          checked={prefs[q.key] === o}
+                          onChange={set(q.key)}
+                        />
+                        <span>{o || "No preference"}</span>
+                      </label>
+                    ))}
+                  </div>
+                </div>
+              ))}
+            </div>
           </fieldset>
 
           <div className="form__footer">

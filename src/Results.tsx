@@ -8,6 +8,7 @@ import {
   type Preferences,
   type SubmitState,
 } from "./inquiry";
+import RouteMap from "./RouteMap";
 import { suggestSailings, type Match } from "./sailings";
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -43,6 +44,8 @@ type LiveCruise = {
   departs: string;
   ports: string[];
   departureMonth: string;
+  sailingDates: string;
+  cabin: string;
   from: number | null;
   highlight: string;
   url: string | null;
@@ -97,6 +100,8 @@ function toMatch(c: LiveCruise, prefs: Preferences): Match {
       from: c.from ?? 0,
       highlight: c.highlight,
       sourceUrl: c.url ?? undefined,
+      sailingDates: c.sailingDates,
+      cabin: c.cabin,
     },
     departureMonth: c.departureMonth,
     score: reasons.length * 10 - misses.length * 5,
@@ -168,6 +173,8 @@ export default function Results({
     `${prefs.guests} ${prefs.guests === "1" ? "guest" : "guests"}`,
     prefs.budget || "Any budget",
     prefs.cruiseLine || "Any cruise line",
+    // What matters most, when they said (each answer is worded to stand alone).
+    ...[prefs.travellers, prefs.focus, prefs.foodDrink, prefs.evenings].filter(Boolean),
   ];
   const guests = Number.parseInt(prefs.guests, 10) || 1;
   const badgeLabel = live.state === "ok" ? "Top option" : "Best match";
@@ -440,6 +447,9 @@ export function ResultCard({
   prefs: Preferences;
 }) {
   const s = match.sailing;
+  const priorities = [prefs.travellers, prefs.focus, prefs.foodDrink, prefs.evenings]
+    .filter(Boolean)
+    .join(", ");
   const [open, setOpen] = useState(false);
   const [status, setStatus] = useState<SubmitState>({ state: "idle" });
 
@@ -458,11 +468,13 @@ export function ResultCard({
         website: String(form.get("website") ?? ""),
         message:
           `Interested in: ${s.title} (${s.cruiseLine}, ${s.ship}, ${s.nights} nights, ` +
-          `departs ${s.departs}, ${match.departureMonth}, ` +
-          `${s.from > 0 ? `from ${money(s.from)} pp` : "price not found"})` +
+          `departs ${s.departs}, ${s.sailingDates || match.departureMonth}, ` +
+          `${s.from > 0 ? `from ${money(s.from)} pp` : "price not found"}` +
+          `${s.from > 0 && s.cabin ? ` for ${s.cabin}` : ""})` +
           (cabin && cabin !== "No preference" ? `\nCabin preference: ${cabin}` : "") +
           // Keep sourceUrl only in the owner inquiry payload, never as an outbound visitor exit link.
           (s.sourceUrl ? `\nSource: ${s.sourceUrl}` : "") +
+          (priorities ? `\nWhat matters most: ${priorities}` : "") +
           (note ? `\n\n${note}` : ""),
         preferences: prefs,
       }),
@@ -487,6 +499,7 @@ export function ResultCard({
             .join(" · ")}
         </p>
         {s.ports.length > 0 && <p className="result__ports">{s.ports.join(" → ")}</p>}
+        <RouteMap departs={s.departs} ports={s.ports} />
         <p className="result__highlight">{s.highlight}</p>
         {(match.reasons.length > 0 || match.misses.length > 0) && (
           <ul className="result__tags">
@@ -512,6 +525,12 @@ export function ResultCard({
           </>
         ) : (
           <p className="result__from">Ask me for a quote</p>
+        )}
+        {s.sailingDates !== undefined && (s.sailingDates || s.from > 0) && (
+          <p className="result__pp result__dates">
+            {s.sailingDates || "Sailing date to be confirmed"}
+            {s.from > 0 && s.cabin ? ` · ${s.cabin}` : ""}
+          </p>
         )}
         {s.from > 0 && guests > 1 && (
           <p className="result__total">

@@ -233,6 +233,10 @@ export function recommendFromQuiz(answers: QuizAnswers): QuizRecommendation {
     guests: guestsMap[answers.travelers],
     budget: answers.budget,
     cruiseLine: "",
+    travellers: answers.travelers === "family" ? "Family friendly" : "",
+    focus: "",
+    foodDrink: "",
+    evenings: "",
   };
 
   let matches = suggestSailings(suggestedPrefs, BUDGETS, LENGTHS).slice(0, 3);
