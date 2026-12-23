@@ -778,6 +778,13 @@ fieldset {
   .contact {
     grid-template-columns: 1fr;
   }
+  /* The full nav needs about 910px, so swap to the menu button before it runs out of room. */
+  .nav {
+    gap: 0.65rem;
+  }
+  .nav a:not(.nav__cta) {
+    display: none;
+  }
 }
 @media (max-width: 760px) {
   .hero__img {
@@ -798,12 +805,6 @@ fieldset {
   }
   .steps {
     grid-template-columns: 1fr;
-  }
-  .nav {
-    gap: 0.65rem;
-  }
-  .nav a:not(.nav__cta) {
-    display: none;
   }
   .nav .nav__cta {
     padding: 0.52rem 0.9rem;
@@ -840,6 +841,45 @@ fieldset {
   }
   .dest {
     min-height: 14rem;
+  }
+}
+/* Keep the brand, "Get free help" and the menu button on one line on small phones. */
+@media (max-width: 400px) {
+  .site-header__inner,
+  .nav {
+    gap: 0.5rem;
+  }
+  .brand {
+    gap: 0.4rem;
+  }
+  .brand img {
+    width: 30px;
+  }
+  .brand__name {
+    letter-spacing: 0.05em;
+  }
+  .nav .nav__cta {
+    padding-inline: 0.65rem;
+  }
+}
+@media (max-width: 359px) {
+  .site-header__inner,
+  .nav {
+    gap: 0.4rem;
+  }
+  .brand {
+    gap: 0.35rem;
+  }
+  .brand img {
+    width: 28px;
+  }
+  .brand__name {
+    font-size: 0.8rem;
+    letter-spacing: 0.02em;
+  }
+  .nav .nav__cta {
+    padding-inline: 0.55rem;
+    font-size: 0.72rem;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1112,6 +1152,7 @@ fieldset {
   background: var(--navy);
 }
 .mobile-nav {
+  display: none;
   border-top: 1px solid var(--glass-border);
   background: rgba(255, 255, 255, 0.94);
   -webkit-backdrop-filter: var(--blur);
@@ -1892,6 +1933,12 @@ fieldset {
 
 /* Responsive adjustments for new sections */
 @media (max-width: 960px) {
+  .nav__toggle {
+    display: inline-flex;
+  }
+  .mobile-nav {
+    display: block;
+  }
   .why-grid,
   .magnet {
     grid-template-columns: 1fr;
@@ -1914,9 +1961,6 @@ fieldset {
   }
 }
 @media (max-width: 760px) {
-  .nav__toggle {
-    display: inline-flex;
-  }
   .deals-grid,
   .tips-grid,
   .more-guides,
