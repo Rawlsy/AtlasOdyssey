@@ -12,7 +12,7 @@ export const SITE = {
   clia: "",
   bookingCallUrl: "",
   cfAnalyticsToken: "",
-  updated: "December 19, 2026",
+  updated: "December 28, 2026",
 };
 
 export type Testimonial = {

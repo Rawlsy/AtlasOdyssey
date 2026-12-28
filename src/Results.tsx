@@ -35,7 +35,7 @@ const LENGTH_RANGE: [number, number][] = [
 
 // Live results from the Gemini-backed /api/search, shaped like the sample sailings so
 // the same cards (and the same inquiry form) work for both.
-type LiveCruise = {
+export type LiveCruise = {
   id: string;
   title: string;
   cruiseLine: string;
@@ -53,7 +53,7 @@ type LiveCruise = {
 
 type Live = { state: "loading" } | { state: "ok"; matches: Match[] } | { state: "fallback" };
 
-function toMatch(c: LiveCruise, prefs: Preferences): Match {
+export function toMatch(c: LiveCruise, prefs: Preferences): Match {
   const reasons: string[] = [];
   const misses: string[] = [];
 
@@ -73,6 +73,15 @@ function toMatch(c: LiveCruise, prefs: Preferences): Match {
     } else {
       misses.push(`${c.nights} nights`);
     }
+  }
+  if ((prefs.minNights || prefs.maxNights) && c.nights > 0) {
+    const fits = c.nights >= (prefs.minNights ?? 0) && c.nights <= (prefs.maxNights ?? Infinity);
+    (fits ? reasons : misses).push(`${c.nights} nights`);
+  }
+  if (prefs.maxPerPerson) {
+    if (!c.from) misses.push("Price to be confirmed");
+    else if (c.from <= prefs.maxPerPerson) reasons.push("In your budget");
+    else misses.push("Above your budget");
   }
   const budgetIdx = BUDGETS.indexOf(prefs.budget);
   if (budgetIdx >= 0 && c.from && c.from > 0) {
@@ -303,15 +312,18 @@ export default function Results({
   );
 }
 
-function SearchSummaryCard({
+export function SearchSummaryCard({
   prefs,
   chips,
+  conversation = "",
   title = "None of these quite right? Send me your search.",
   description = "I'll hand-pick 3 better-fitting sailings across every cruise line—free of charge, with no obligation to book.",
   defaultOpen = false,
 }: {
   prefs: Preferences;
   chips: string[];
+  /** What they said in the chat, passed on with the inquiry. */
+  conversation?: string;
   title?: string;
   description?: string;
   defaultOpen?: boolean;
@@ -337,9 +349,10 @@ function SearchSummaryCard({
         phone: String(form.get("phone") ?? ""),
         website: String(form.get("website") ?? ""),
         message:
-          `Custom search request (no specific card chosen)\nSearch filters: ${chips.join(" · ")}` +
+          `${conversation ? "Request from the cruise finder chat" : "Custom search request (no specific card chosen)"}\nSearch filters: ${chips.join(" · ")}` +
           (cabin && cabin !== "No preference" ? `\nCabin preference: ${cabin}` : "") +
-          (note ? `\n\n${note}` : ""),
+          (note ? `\n\n${note}` : "") +
+          (conversation ? `\n\n${conversation}` : ""),
         preferences: prefs,
       }),
     );
@@ -348,7 +361,9 @@ function SearchSummaryCard({
   if (status.state === "sent") {
     return (
       <div className="card thanks" role="status">
-        <h3>Got your search. I'll send 3 curated options.</h3>
+        <h3>
+          {conversation ? "Got it. I'll take it from here." : "Got your search. I'll send 3 curated options."}
+        </h3>
         <p>
           Look for an email within one business day with real-time pricing, cabin recommendations,
           and any available perks. $0 booking fee.
@@ -419,7 +434,7 @@ function SearchSummaryCard({
           <div className="form__footer">
             <p className="form__note">$0 planning fee. Nothing is booked without your approval.</p>
             <button className="btn btn--navy" type="submit" disabled={status.state === "sending"}>
-              {status.state === "sending" ? "Sending…" : "Send my search"}
+              {status.state === "sending" ? "Sending…" : conversation ? "Send to my advisor" : "Send my search"}
             </button>
           </div>
           {status.state === "error" && (
@@ -439,12 +454,15 @@ export function ResultCard({
   badgeLabel,
   guests,
   prefs,
+  conversation = "",
 }: {
   match: Match;
   rank: number;
   badgeLabel?: string;
   guests: number;
   prefs: Preferences;
+  /** What they said in the chat, passed on with the inquiry. */
+  conversation?: string;
 }) {
   const s = match.sailing;
   const priorities = [prefs.travellers, prefs.focus, prefs.foodDrink, prefs.evenings]
@@ -475,7 +493,8 @@ export function ResultCard({
           // Keep sourceUrl only in the owner inquiry payload, never as an outbound visitor exit link.
           (s.sourceUrl ? `\nSource: ${s.sourceUrl}` : "") +
           (priorities ? `\nWhat matters most: ${priorities}` : "") +
-          (note ? `\n\n${note}` : ""),
+          (note ? `\n\n${note}` : "") +
+          (conversation ? `\n\n${conversation}` : ""),
         preferences: prefs,
       }),
     );
