@@ -4,7 +4,7 @@ A full-stack personal cruise advisor site on Cloudflare Workers: a React front e
 served as static assets, with a [Hono](https://hono.dev) API running in the same Worker.
 
 ```
-src/              React app (client), Cruise Quiz, deals, routes, SEO landing pages
+src/              React app (client), cruise finder chat, Cruise Quiz, deals, routes, SEO landing pages
 worker/           Hono API — handles /api/*
 scripts/          Post-build SEO prerendering for landing & legal routes
 public/           Brand logos, photography, og-share.jpg, robots.txt, sitemap.xml
@@ -66,6 +66,28 @@ signups in D1 (`cruise_subscribers`). Read subscribers with `GET /api/subscriber
 Client interactions (quiz starts/completions, card opens, fallback requests, deal opens,
 checklist unlocks, call CTAs) send anonymous, cookie-free events to `POST /api/events`,
 which logs `"event":"funnel"` to Workers Logs with zero personal data.
+
+## Cruise finder chat
+
+The finder on the homepage (`src/CruiseChat.tsx`) is a conversation. The visitor describes a
+cruise, `POST /api/chat` asks about any gaps that matter, and once it knows enough the page
+calls `POST /api/search` (below) for real sailings. The old search form is one click away.
+
+- **What the AI does:** `worker/chat.ts` holds the prompt and checks every reply. The model only
+  turns the conversation into search preferences. It is told never to name ships, dates or prices
+  itself, and a reply with a dollar amount that neither the visitor nor a search result gave is
+  replaced. It never books. Once someone picks a sailing, wants to
+  book or asks for a quote, it hands over to the request form, which sends the owner their contact
+  details, the sailing they chose, their preferences, what they typed and the sailings they saw.
+- **No made-up results:** if the live search fails or finds nothing, the chat says so and offers
+  the request form. It never shows the sample sailings.
+- **Privacy:** conversations are not stored or logged. What the visitor typed is added to an
+  inquiry only when they send one.
+- **Limits:** `CHAT_MONTHLY_CAP` messages a month (default 3000), `CHAT_HOURLY_PER_IP` an hour per
+  visitor (default 40), 30 messages of 600 characters per chat, and a search after 4 questions at
+  most. Token usage is logged to Workers Logs as `"event":"chat_usage"`.
+
+It uses the same `GEMINI_API_KEY` and `GEMINI_MODEL` as the search.
 
 ## Live cruise search
 

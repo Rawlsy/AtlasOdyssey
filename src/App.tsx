@@ -1,5 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import AdminApp from "./admin/AdminApp";
+import CruiseChat from "./CruiseChat";
 import CruiseQuiz from "./CruiseQuiz";
 import { FEATURED_DEALS, type FeaturedDeal } from "./deals";
 import {
@@ -499,7 +500,7 @@ function PartnerStrip({ onPickLine }: { onPickLine: (line: string) => void }) {
   return (
     <section className="partners" aria-label="Cruise lines I book">
       <div className="wrap">
-        <p className="partners__label">Booking across major ocean &amp; river cruise lines — click any line to filter</p>
+        <p className="partners__label">Booking across major ocean &amp; river cruise lines — click any line to start with it</p>
         <ul className="partners__list">
           {PARTNER_LINES.map((line) => (
             <li key={line.name}>
@@ -531,6 +532,7 @@ function CruiseFinder({
   onJumpQuiz: () => void;
 }) {
   const months = upcomingMonths();
+  const [mode, setMode] = useState<"chat" | "form">("chat");
 
   const set = (key: keyof Preferences) => (e: { target: { value: string } }) =>
     setPrefs((p) => ({ ...p, [key]: e.target.value }));
@@ -545,14 +547,25 @@ function CruiseFinder({
       <div className="wrap">
         <div className="section__head">
           <p className="eyebrow">Cruise finder</p>
-          <h2 id="find-title">Search for your cruise</h2>
+          <h2 id="find-title">Describe your perfect cruise</h2>
           <p className="section__lede">
-            Set what matters to you and explore sailings right away—no email required. When one
-            catches your eye, I'll check live fares, cabins, and perks for you.
+            Say it in your own words. The assistant asks about anything that's missing, then finds
+            real sailings that fit—no email required. When one catches your eye, I'll check live
+            fares, cabins, and perks for you.
           </p>
         </div>
 
-        <form className="card finder" onSubmit={onSubmit} noValidate={false}>
+        {/* Hidden rather than removed, so switching to the form and back keeps the conversation. */}
+        <div hidden={mode !== "chat"}>
+          <CruiseChat lineSeed={prefs.cruiseLine} onUseFilters={() => setMode("form")} />
+        </div>
+
+        <form
+          className="card finder"
+          onSubmit={onSubmit}
+          noValidate={false}
+          hidden={mode !== "form"}
+        >
           <fieldset className="grid grid--3">
             <legend className="sr-only">Cruise preferences</legend>
             <Select
@@ -637,6 +650,10 @@ function CruiseFinder({
 
           <div className="form__footer">
             <p className="form__note">
+              <button type="button" className="text-link" onClick={() => setMode("chat")}>
+                ← Describe it in your own words instead
+              </button>
+              <br />
               $0 booking fee. Not sure where to start?{" "}
               <button type="button" className="text-link" onClick={onJumpQuiz}>
                 Take the 30-second quiz →
@@ -747,7 +764,7 @@ function HowItWorks() {
   const steps = [
     {
       title: "Search, quiz, or ask",
-      text: "Browse cruises with the finder, run the 30-second matcher, or simply tell me what you're dreaming of.",
+      text: "Describe your perfect cruise to the finder, run the 30-second matcher, or simply tell me what you're dreaming of.",
     },
     {
       title: "I compare options by hand",

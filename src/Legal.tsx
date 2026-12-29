@@ -53,6 +53,11 @@ export function PrivacyPage() {
           length, number of guests, budget, travel style, and preferred cruise line.
         </li>
         <li>
+          <strong>Cruise finder chat:</strong> what you type is used to answer you and to
+          search for sailings. We don't keep the conversation unless you send us a request
+          from it, in which case your messages are included with the request.
+        </li>
+        <li>
           <strong>Checklist &amp; deal-alert signups (optional):</strong> if you subscribe
           to our free first-time cruiser checklist or occasional cruise deal alerts, we store
           your email address and any optional travel interest or window you share.
@@ -85,9 +90,10 @@ export function PrivacyPage() {
         </li>
         <li>
           <strong>Service providers</strong> that run the site for us: Cloudflare (hosting,
-          email delivery, and data storage) and Google (the live cruise search sends your
-          search preferences, never your name or contact details, to Google's Gemini service;
-          the site's fonts also load from Google).
+          email delivery, and data storage) and Google (the cruise finder chat sends
+          your messages, and the live cruise search sends your search preferences, to Google's
+          Gemini service; the contact details you enter in our forms are never sent to it; the
+          site's fonts also load from Google).
         </li>
         <li>Authorities, when the law requires it.</li>
       </ul>

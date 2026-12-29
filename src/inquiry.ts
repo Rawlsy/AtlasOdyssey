@@ -10,6 +10,13 @@ export type Preferences = {
   focus: string;
   foodDrink: string;
   evenings: string;
+  // Only the chat sets these. The three limits hold the exact numbers behind `length` and
+  // `budget`, which in the chat are in the visitor's own terms rather than from the lists below.
+  departurePort?: string;
+  details?: string;
+  minNights?: number | null;
+  maxNights?: number | null;
+  maxPerPerson?: number | null;
 };
 
 export type InquiryKind = "search" | "help" | "call" | "quiz";
@@ -43,7 +50,10 @@ export type FunnelEvent =
   | "deal_opened"
   | "guide_unlocked"
   | "partner_clicked"
-  | "destination_opened";
+  | "destination_opened"
+  | "chat_started"
+  | "chat_results"
+  | "chat_handoff";
 
 export type SubmitState =
   | { state: "idle" }
