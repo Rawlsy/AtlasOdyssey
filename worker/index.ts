@@ -734,6 +734,7 @@ app.post("/api/inquiries", async (c) => {
   // Always log first: Workers Logs is the safety net if the database write fails.
   console.log(JSON.stringify({ event: "inquiry", ...inquiry }));
 
+  let stored = true;
   try {
     await c.env.DB.batch([
       c.env.DB.prepare(INQUIRIES_SCHEMA),
@@ -760,16 +761,21 @@ app.post("/api/inquiries", async (c) => {
       ),
     ]);
   } catch (err) {
+    stored = false;
     console.error("Failed to store inquiry", inquiry.id, err);
   }
 
-  // Email the owner and send the visitor a confirmation in the background.
-  c.executionCtx.waitUntil(
-    Promise.allSettled([
-      sendInquiryAlert(c.env, inquiry),
-      sendClientConfirmation(c.env, inquiry),
-    ]),
-  );
+  // Email the owner in the background. If the request couldn't be saved, that email is the only
+  // copy the owner would see, so wait for it and never tell the visitor "sent" when both failed.
+  const alert = sendInquiryAlert(c.env, inquiry);
+  c.executionCtx.waitUntil(alert);
+  if (!stored && !(await alert)) {
+    return c.json(
+      { error: "We couldn't send your request just now. Please try again, or email us at the address at the bottom of this page." },
+      503,
+    );
+  }
+  c.executionCtx.waitUntil(sendClientConfirmation(c.env, inquiry));
 
   return c.json({ ok: true, id: inquiry.id });
 });
@@ -795,8 +801,12 @@ const PREF_LABELS: [string, string][] = [
   ["cruiseLine", "Cruise line"],
 ];
 
-async function sendInquiryAlert(env: Bindings, inquiry: Inquiry): Promise<void> {
-  if (!env.SEND_EMAIL || !env.ALERT_TO) return; // Alerts not set up yet.
+/** Emails the owner. Returns whether the email was accepted for delivery; never throws. */
+async function sendInquiryAlert(env: Bindings, inquiry: Inquiry): Promise<boolean> {
+  if (!env.SEND_EMAIL || !env.ALERT_TO) {
+    console.warn("Inquiry alert skipped: ALERT_TO isn't set", inquiry.id);
+    return false;
+  }
 
   const meta = INQUIRY_KINDS[inquiry.kind];
   const opt = (value: string, label: string) => (value ? `${label}: ${value}` : null);
@@ -811,20 +821,33 @@ async function sendInquiryAlert(env: Bindings, inquiry: Inquiry): Promise<void> 
     ...(inquiry.message ? ["", "Message:", inquiry.message] : []),
     "",
     `Received ${inquiry.receivedAt} (reference ${inquiry.id}).`,
-    "Reply to this email to answer them directly.",
   ].filter((l): l is string => l !== null);
 
+  const email = {
+    from: { name: "Atlas Odyssey website", email: env.ALERT_FROM || "alerts@atlasodysseytravels.com" },
+    to: env.ALERT_TO,
+    subject: `New ${meta.label} from ${inquiry.name.replace(/\s+/g, " ")}`,
+  };
   try {
     await env.SEND_EMAIL.send({
-      from: { name: "Atlas Odyssey website", email: env.ALERT_FROM || "alerts@atlasodysseytravels.com" },
-      to: env.ALERT_TO,
+      ...email,
       replyTo: inquiry.email,
-      subject: `New ${meta.label} from ${inquiry.name.replace(/\s+/g, " ")}`,
-      text: lines.join("\n"),
+      text: [...lines, "Reply to this email to answer them directly."].join("\n"),
     });
+    return true;
   } catch (err) {
-    // The inquiry is already logged and stored, so a failed alert loses nothing.
+    console.error("Failed to send inquiry alert, retrying without reply-to", inquiry.id, err);
+  }
+  // A mistyped visitor address can be refused as the reply-to. The owner still needs the request.
+  try {
+    await env.SEND_EMAIL.send({
+      ...email,
+      text: [...lines, "Replying to this email won't reach them. Use the contact details above."].join("\n"),
+    });
+    return true;
+  } catch (err) {
     console.error("Failed to send inquiry alert", inquiry.id, err);
+    return false;
   }
 }
 

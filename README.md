@@ -53,6 +53,10 @@ Alert emails and client confirmations use Cloudflare Email Service (`SEND_EMAIL`
    - `REPLY_TO` (public reply-to address on client confirmation emails; `ALERT_TO` is never exposed)
    - `BOOKING_CALL_URL` (Calendly/Cal.com link included in client confirmation emails)
 
+A failed alert never loses a request, because it is still saved and logged. If saving fails *and* the alert can't be
+sent, the visitor sees an error asking them to try again instead of a false "sent". Workers Logs shows
+`Inquiry alert skipped` while `ALERT_TO` is missing and `Failed to send inquiry alert` with the reason when a send fails.
+
 Read stored inquiries with `GET /api/inquiries` and `Authorization: Bearer <ADMIN_TOKEN>`.
 
 ## Checklist & deal-alert subscribers
