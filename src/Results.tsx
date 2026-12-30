@@ -10,6 +10,7 @@ import {
 } from "./inquiry";
 import RouteMap from "./RouteMap";
 import { suggestSailings, type Match } from "./sailings";
+import { limitMessage, limitOf, WithEmailLink } from "./limits";
 import { postWithPass } from "./visitorCheck";
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
@@ -52,7 +53,7 @@ export type LiveCruise = {
   url: string | null;
 };
 
-type Live = { state: "loading" } | { state: "ok"; matches: Match[] } | { state: "fallback" };
+type Live = { state: "loading" } | { state: "ok"; matches: Match[] } | { state: "fallback"; notice?: string };
 
 export function toMatch(c: LiveCruise, prefs: Preferences): Match {
   const reasons: string[] = [];
@@ -154,17 +155,23 @@ export default function Results({
     const controller = new AbortController();
     setLive({ state: "loading" });
     postWithPass("/api/search", { preferences: prefs }, controller.signal)
-      .then((res) => {
+      .then(async (res) => {
+        if (res.status === 429) {
+          const notice = limitMessage(await limitOf(res));
+          if (!controller.signal.aborted) setLive({ state: "fallback", notice });
+          return null;
+        }
         if (!res.ok) throw new Error(String(res.status));
         return res.json() as Promise<{ cruises: LiveCruise[] }>;
       })
-      .then((data) =>
+      .then((data) => {
+        if (!data) return;
         setLive(
           data.cruises.length
             ? { state: "ok", matches: data.cruises.map((c) => toMatch(c, prefs)) }
             : { state: "fallback" },
-        ),
-      )
+        );
+      })
       .catch((err) => {
         if (err?.name !== "AbortError") setLive({ state: "fallback" });
       });
@@ -210,7 +217,13 @@ export default function Results({
           </ul>
         </div>
 
-        {live.state === "fallback" && matches.length > 0 && (
+        {live.state === "fallback" && live.notice && (
+          <p className="results__callout" role="status">
+            <WithEmailLink text={live.notice} />
+            {matches.length > 0 && " Meanwhile, here are some sample sailings."}
+          </p>
+        )}
+        {live.state === "fallback" && !live.notice && matches.length > 0 && (
           <p className="results__callout" role="status">
             Showing curated sample sailings right now. Pick any option—or send your search below—and
             I'll pull live rates and perks across every line.

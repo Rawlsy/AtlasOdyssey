@@ -300,11 +300,13 @@ app.post("/api/search", async (c) => {
     slots = await takeAll(c.env, SEARCH_METER, visitor, caps, now, (work) => c.executionCtx.waitUntil(work));
     if (!slots.ok) {
       const error = {
-        visitor: "Too many searches. Please try again later.",
+        "visitor-hour": "Too many searches. Please try again later.",
+        "visitor-day": "Too many searches today. Please try again tomorrow.",
         day: "Live search has reached its limit for today.",
         month: "Live search has reached its monthly limit.",
       }[slots.limit];
-      return c.json({ error }, 429);
+      // The page words its message by `limit` (src/limits.tsx).
+      return c.json({ error, limit: slots.limit }, 429);
     }
   } catch (err) {
     console.error("Search guard failed", err);
@@ -433,11 +435,13 @@ app.post("/api/chat", async (c) => {
     slots = await takeAll(c.env, CHAT_METER, visitor, caps, now, (work) => c.executionCtx.waitUntil(work));
     if (!slots.ok) {
       const error = {
-        visitor: "Too many messages. Please try again later.",
+        "visitor-hour": "Too many messages. Please try again later.",
+        "visitor-day": "Too many messages today. Please try again tomorrow.",
         day: "The chat has reached its limit for today.",
         month: "The chat has reached its monthly limit.",
       }[slots.limit];
-      return c.json({ error }, 429);
+      // The page words its message by `limit` (src/limits.tsx).
+      return c.json({ error, limit: slots.limit }, 429);
     }
   } catch (err) {
     console.error("Chat guard failed", err);

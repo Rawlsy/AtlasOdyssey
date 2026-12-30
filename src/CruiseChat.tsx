@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { trackEvent, type Preferences } from "./inquiry";
 import { ResultCard, SearchSummaryCard, toMatch, type LiveCruise } from "./Results";
 import type { Match } from "./sailings";
+import { limitMessage, limitOf, WithEmailLink } from "./limits";
 import { postWithPass, prepareVisitorCheck } from "./visitorCheck";
 
 // The cruise finder as a conversation. /api/chat asks the questions and works out the
@@ -42,14 +43,14 @@ const EMPTY_PREFS: Preferences = {
 };
 
 class HttpError extends Error {
-  constructor(readonly status: number) {
+  constructor(readonly status: number, readonly limit?: string) {
     super(String(status));
   }
 }
 
 async function post<T>(url: string, body: unknown, signal: AbortSignal): Promise<T> {
   const res = await postWithPass(url, body, signal);
-  if (!res.ok) throw new HttpError(res.status);
+  if (!res.ok) throw new HttpError(res.status, res.status === 429 ? await limitOf(res) : undefined);
   return (await res.json()) as T;
 }
 
@@ -101,6 +102,7 @@ export default function CruiseChat({
   const [options, setOptions] = useState<string[]>([]);
   const [busy, setBusy] = useState<"" | "thinking" | "searching">("");
   const [error, setError] = useState("");
+  const [limitHit, setLimitHit] = useState<string | null>(null); // which limit `error` is about
   const [outcome, setOutcome] = useState<Outcome>({ state: "none" });
   const lastPrefs = useRef<Preferences>(EMPTY_PREFS);
   const lastSeed = useRef("");
@@ -188,9 +190,10 @@ export default function CruiseChat({
       if (controller.signal.aborted) return;
       const limited = err instanceof HttpError && err.status === 429;
       const unchecked = err instanceof HttpError && err.status === 403;
+      setLimitHit(limited ? (err.limit ?? "other") : null);
       setError(
         limited
-          ? "The chat has reached its limit for now. You can use the search form, or send your request to your advisor below."
+          ? limitMessage(err.limit)
           : unchecked
           ? "I couldn't confirm that you're a person, which can happen with an ad blocker or a VPN. You can try again, or send your request to your advisor below."
           : "Sorry, I couldn't answer just then. You can also use the search form below.",
@@ -226,7 +229,7 @@ export default function CruiseChat({
       if (signal.aborted) return;
       say(
         err instanceof HttpError && err.status === 429
-          ? "I've reached my limit on live searches for now. Your advisor can take it from here if you send them your request below."
+          ? limitMessage(err.limit)
           : "The live search isn't working right now, so I can't show you real sailings. Your advisor can look for you if you send them your request below.",
       );
       offerForm("Let your advisor look for you", "Send what you've told me and they'll find sailings that fit, usually within one business day.", prefs);
@@ -269,7 +272,7 @@ export default function CruiseChat({
     }
   }
 
-  const canRetry = error !== "" && messages[messages.length - 1]?.role === "user";
+  const canRetry = error !== "" && (limitHit === null || limitHit === "visitor-hour") && messages[messages.length - 1]?.role === "user";
   const theirWords = messages.filter((m) => m.role === "user").map((m) => `- ${m.text}`).join("\n").slice(0, 2000);
   const conversation = theirWords && `From the website chat, in their words:\n${theirWords}`;
   // For requests that aren't tied to one card, so "the second one" still means something.
@@ -301,7 +304,7 @@ export default function CruiseChat({
           {messages.map((m, i) => (
             <p key={i} className={`chat__msg chat__msg--${m.role}`}>
               <span className="sr-only">{m.role === "user" ? "You: " : "Assistant: "}</span>
-              {m.text}
+              {m.role === "assistant" ? <WithEmailLink text={m.text} /> : m.text}
             </p>
           ))}
           {busy && (
@@ -311,8 +314,8 @@ export default function CruiseChat({
             </p>
           )}
           {error && (
-            <p className="chat__error" role="alert">
-              {error}{" "}
+            <p className={limitHit === null ? "chat__error" : "chat__msg chat__msg--assistant"} role="alert">
+              <WithEmailLink text={error} />{" "}
               {canRetry && (
                 <button type="button" className="text-link" onClick={() => void run(messages)}>
                   Try again

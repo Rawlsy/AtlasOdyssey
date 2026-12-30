@@ -123,6 +123,9 @@ Past a cap, `/api/search` returns 429 and the page shows the sample sailings. Fa
 Google calls give their slot back. Token usage for each search is logged to Workers
 Logs as `"event":"search_usage"`.
 
+When a limit is reached, the chat and the results page say the search engine is in beta and give the
+email in `src/site.ts`. The wording for each limit is in `src/limits.tsx`.
+
 Days and months are counted in UTC. Change a cap under `vars` in `wrangler.jsonc`: plain-text
 variables added in the Cloudflare dashboard are removed by the next deploy (secrets are kept).
 

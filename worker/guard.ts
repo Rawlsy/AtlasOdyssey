@@ -70,7 +70,7 @@ export const CHAT_METER: Meter = { bucket: "chat", visitorBucket: "chatip", noun
 
 export type Taken =
   | { ok: true; release: () => Promise<unknown> }
-  | { ok: false; limit: "visitor" | "day" | "month" };
+  | { ok: false; limit: "visitor-hour" | "visitor-day" | "day" | "month" };
 
 /**
  * Takes one slot from every limit, or none if any of them is used up. Throws if the database
@@ -87,8 +87,8 @@ export async function takeAll(
   const iso = now.toISOString();
   const [hour, day, month] = [iso.slice(0, 13), iso.slice(0, 10), iso.slice(0, 7)];
   const steps = [
-    { limit: "visitor", bucket: `${meter.visitorBucket}:${visitor}:${hour}`, cap: caps.visitorHour },
-    { limit: "visitor", bucket: `${meter.visitorBucket}:${visitor}:${day}`, cap: caps.visitorDay },
+    { limit: "visitor-hour", bucket: `${meter.visitorBucket}:${visitor}:${hour}`, cap: caps.visitorHour },
+    { limit: "visitor-day", bucket: `${meter.visitorBucket}:${visitor}:${day}`, cap: caps.visitorDay },
     { limit: "day", bucket: `${meter.bucket}-day:${day}`, cap: caps.day },
     { limit: "month", bucket: `${meter.bucket}:${month}`, cap: caps.month },
   ] as const;
@@ -98,7 +98,7 @@ export async function takeAll(
   for (const { limit, bucket, cap } of steps) {
     const count = await takeSlot(env.DB, bucket, cap);
     // A cap of 0 is the owner switching it off on purpose, which needs no email.
-    if (limit !== "visitor" && cap > 0) {
+    if ((limit === "day" || limit === "month") && cap > 0) {
       const level = usageLevel(limit, count ?? cap, cap);
       if (level) background(sendUsageAlert(env, meter, limit, level, bucket, caps, now));
     }
