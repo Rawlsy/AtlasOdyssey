@@ -79,12 +79,20 @@ calls `POST /api/search` (below) for real sailings. The old search form is one c
   replaced. It never books. Once someone picks a sailing, wants to
   book or asks for a quote, it hands over to the request form, which sends the owner their contact
   details, the sailing they chose, their preferences, what they typed and the sailings they saw.
+- **House rules:** `GUIDELINES` at the top of `worker/chat.ts` is plain English. It keeps the chat on
+  cruising and lists the essentials to get before searching: where, when, who (adults, children and
+  their ages, and cabins for three or more people) and what (the kind of trip and a budget). "I'm
+  flexible" counts as an answer. If the model is about to search with one missing, the code asks
+  for it instead, at most once each.
+- **Who is going:** cabins and headcount stay out of the search, so its cache is still shared. They
+  set the estimated totals and the budget check instead, counting two fares for anyone alone in a
+  cabin. Lines that don't carry children are always removed from a family's results.
 - **No made-up results:** if the live search fails or finds nothing, the chat says so and offers
   the request form. It never shows the sample sailings.
 - **Privacy:** conversations are not stored or logged. What the visitor typed is added to an
   inquiry only when they send one.
 - **Limits:** `CHAT_MONTHLY_CAP` messages a month (default 3000), `CHAT_DAILY_CAP` a day (450),
-  `CHAT_HOURLY_PER_IP` an hour (40) and `CHAT_DAILY_PER_IP` a day (100) per visitor, 30 messages of 600 characters per chat, and a search after 4 questions at
+  `CHAT_HOURLY_PER_IP` an hour (40) and `CHAT_DAILY_PER_IP` a day (100) per visitor, 30 messages of 600 characters per chat, and a search after 6 questions at
   most. Token usage is logged to Workers Logs as `"event":"chat_usage"`.
 
 It uses the same `GEMINI_API_KEY` and `GEMINI_MODEL` as the search.

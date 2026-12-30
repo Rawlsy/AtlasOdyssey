@@ -14,6 +14,7 @@ type ChatReply = {
   reply: string;
   options: string[];
   pick: number | null; // the sailing they chose, counting from 1
+  asked: string | null; // an essential the server stepped in to ask about
   preferences: Preferences;
 };
 type Outcome =
@@ -57,7 +58,7 @@ function chipsFor(p: Preferences): string[] {
     p.destination,
     p.month,
     p.length,
-    p.guests && `${p.guests} ${p.guests === "1" ? "guest" : "guests"}`,
+    p.party || (p.guests && `${p.guests} ${p.guests === "1" ? "guest" : "guests"}`),
     p.budget,
     p.cruiseLine,
     p.departurePort && `From ${p.departurePort}`,
@@ -103,6 +104,7 @@ export default function CruiseChat({
   const [outcome, setOutcome] = useState<Outcome>({ state: "none" });
   const lastPrefs = useRef<Preferences>(EMPTY_PREFS);
   const searched = useRef(false);
+  const asked = useRef<string[]>([]);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const below = useRef<HTMLDivElement>(null);
@@ -156,13 +158,14 @@ export default function CruiseChat({
           : [];
       const answer = await post<ChatReply>(
         "/api/chat",
-        { messages: history, shown, searched: searched.current },
+        { messages: history, shown, searched: searched.current, asked: asked.current },
         controller.signal,
       );
       const said: Message[] = [...history, { role: "assistant", text: answer.reply }];
       setMessages(said);
       setOptions(answer.options);
       lastPrefs.current = answer.preferences;
+      if (answer.asked) asked.current.push(answer.asked);
 
       if (answer.action === "handoff") {
         trackEvent("chat_handoff");
@@ -244,6 +247,7 @@ export default function CruiseChat({
     setOutcome({ state: "none" });
     lastPrefs.current = EMPTY_PREFS;
     searched.current = false;
+    asked.current = [];
     input.current?.focus({ preventScroll: true });
   }
 
@@ -413,8 +417,9 @@ export default function CruiseChat({
             <p className="results__note">
               These come from a live web search, so dates and fares can change or be out of date.
               Pick one and I'll confirm the real price and cabin availability with the cruise line.
-              Prices are per person based on double occupancy and may exclude taxes, port fees, and
-              gratuities. Nothing is booked without your approval, and there is $0 booking fee.
+              Prices are per person based on two people in a cabin and may exclude taxes, port fees,
+              and gratuities. Estimated totals count two fares for anyone alone in a cabin; a 3rd or
+              4th person sharing one often sails for less. Nothing is booked without your approval, and there is $0 booking fee.
             </p>
           </>
         )}

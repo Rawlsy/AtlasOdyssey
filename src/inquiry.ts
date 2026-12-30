@@ -17,6 +17,10 @@ export type Preferences = {
   minNights?: number | null;
   maxNights?: number | null;
   maxPerPerson?: number | null;
+  party?: string; // who is going and in how many cabins, in words
+  kids?: string; // the children's rough ages, for the search
+  cabins?: number | null;
+  fares?: number | null; // how many full fares the party is likely to pay
 };
 
 export type InquiryKind = "search" | "help" | "call" | "quiz";
@@ -62,6 +66,9 @@ export type SubmitState =
   | { state: "error"; message: string };
 
 export async function sendInquiry(inquiry: Inquiry): Promise<SubmitState> {
+  // The owner needs to know who is going, not just how many.
+  const prefs = inquiry.preferences;
+  if (prefs?.party) inquiry = { ...inquiry, preferences: { ...prefs, guests: prefs.party } };
   try {
     const res = await fetch("/api/inquiries", {
       method: "POST",

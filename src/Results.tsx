@@ -549,7 +549,8 @@ export function ResultCard({
         )}
         {s.from > 0 && guests > 1 && (
           <p className="result__total">
-            ≈ {money(s.from * guests)} est. for {guests}*
+            ≈ {money(s.from * (prefs.fares ?? guests))} est. for {guests}
+            {prefs.cabins && prefs.cabins > 1 ? ` in ${prefs.cabins} cabins` : ""}*
           </p>
         )}
         {!open && status.state !== "sent" && (
