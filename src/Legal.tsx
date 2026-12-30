@@ -90,7 +90,8 @@ export function PrivacyPage() {
         </li>
         <li>
           <strong>Service providers</strong> that run the site for us: Cloudflare (hosting,
-          email delivery, and data storage) and Google (the cruise finder chat sends
+          email delivery, data storage, and a check that visitors to the chat and live search
+          are people, which looks at technical signals from your browser) and Google (the cruise finder chat sends
           your messages, and the live cruise search sends your search preferences, to Google's
           Gemini service; the contact details you enter in our forms are never sent to it; the
           site's fonts also load from Google).

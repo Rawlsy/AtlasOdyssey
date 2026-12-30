@@ -1011,6 +1011,28 @@ fieldset {
 .chat__note {
   margin: 0;
 }
+/* Bot check: invisible unless Cloudflare asks the visitor to click (see visitorCheck.ts). */
+.visitor-check {
+  position: fixed;
+  bottom: 1rem;
+  left: 50%;
+  z-index: 50;
+  transform: translateX(-50%);
+}
+.visitor-check--open {
+  width: max-content;
+  max-width: calc(100vw - 2rem);
+  padding: 1rem 1.25rem;
+  border: 1px solid var(--line);
+  border-radius: var(--radius);
+  background: var(--paper);
+  box-shadow: 0 12px 40px -8px rgba(12, 9, 128, 0.35);
+}
+.visitor-check p {
+  max-width: 19rem;
+  margin: 0 0 0.75rem;
+  font-size: 0.95rem;
+}
 .chat__below {
   scroll-margin-top: 5rem;
 }

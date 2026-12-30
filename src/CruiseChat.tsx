@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 
 import { trackEvent, type Preferences } from "./inquiry";
 import { ResultCard, SearchSummaryCard, toMatch, type LiveCruise } from "./Results";
 import type { Match } from "./sailings";
+import { postWithPass, prepareVisitorCheck } from "./visitorCheck";
 
 // The cruise finder as a conversation. /api/chat asks the questions and works out the
 // preferences; /api/search finds the real sailings. Sample sailings are never shown here:
@@ -46,12 +47,7 @@ class HttpError extends Error {
 }
 
 async function post<T>(url: string, body: unknown, signal: AbortSignal): Promise<T> {
-  const res = await fetch(url, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(body),
-    signal,
-  });
+  const res = await postWithPass(url, body, signal);
   if (!res.ok) throw new HttpError(res.status);
   return (await res.json()) as T;
 }
@@ -183,12 +179,15 @@ export default function CruiseChat({
     } catch (err) {
       if (controller.signal.aborted) return;
       const limited = err instanceof HttpError && err.status === 429;
+      const unchecked = err instanceof HttpError && err.status === 403;
       setError(
         limited
           ? "The chat has reached its limit for now. You can use the search form, or send your request to your advisor below."
+          : unchecked
+          ? "I couldn't confirm that you're a person, which can happen with an ad blocker or a VPN. You can try again, or send your request to your advisor below."
           : "Sorry, I couldn't answer just then. You can also use the search form below.",
       );
-      if (limited) {
+      if (limited || unchecked) {
         offerFormBesideResults(
           "Send your request instead",
           "Your advisor will look for sailings that fit and email you, usually within one business day.",
@@ -357,6 +356,7 @@ export default function CruiseChat({
               value={draft}
               maxLength={MAX_LENGTH}
               onChange={(e) => setDraft(e.target.value)}
+              onFocus={prepareVisitorCheck}
               onKeyDown={onKeyDown}
               placeholder={messages.length === 0 ? "Describe your perfect cruise…" : "Type your answer…"}
             />
