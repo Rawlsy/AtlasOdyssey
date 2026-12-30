@@ -83,8 +83,8 @@ calls `POST /api/search` (below) for real sailings. The old search form is one c
   the request form. It never shows the sample sailings.
 - **Privacy:** conversations are not stored or logged. What the visitor typed is added to an
   inquiry only when they send one.
-- **Limits:** `CHAT_MONTHLY_CAP` messages a month (default 3000), `CHAT_HOURLY_PER_IP` an hour per
-  visitor (default 40), 30 messages of 600 characters per chat, and a search after 4 questions at
+- **Limits:** `CHAT_MONTHLY_CAP` messages a month (default 3000), `CHAT_DAILY_CAP` a day (450),
+  `CHAT_HOURLY_PER_IP` an hour (40) and `CHAT_DAILY_PER_IP` a day (100) per visitor, 30 messages of 600 characters per chat, and a search after 4 questions at
   most. Token usage is logged to Workers Logs as `"event":"chat_usage"`.
 
 It uses the same `GEMINI_API_KEY` and `GEMINI_MODEL` as the search.
@@ -105,13 +105,39 @@ Every search that reaches Google costs money, so it is guarded:
 - **Cache:** identical searches (same destination, month, length, budget and cruise line)
   are answered from D1 for 24 hours and cost nothing.
 - **Monthly cap:** `SEARCH_MONTHLY_CAP` searches per calendar month (default 500).
-- **Per-visitor cap:** `SEARCH_HOURLY_PER_IP` searches per hour per visitor (default 5).
-  Visitors are stored only as a short hash.
+- **Daily cap:** `SEARCH_DAILY_CAP` searches a day (default 75), so one bad day can't use up the month.
+- **Per-visitor caps:** `SEARCH_HOURLY_PER_IP` searches per hour (default 5) and
+  `SEARCH_DAILY_PER_IP` per day (default 15). Visitors are stored only as a short hash. IPv6
+  visitors are counted by /64 network, because one connection can use any address in it.
 - **Output cap:** each reply is limited to 2,048 tokens.
 
 Past a cap, `/api/search` returns 429 and the page shows the sample sailings. Failed
 Google calls give their slot back. Token usage for each search is logged to Workers
 Logs as `"event":"search_usage"`.
+
+Days and months are counted in UTC. Change a cap under `vars` in `wrangler.jsonc`: plain-text
+variables added in the Cloudflare dashboard are removed by the next deploy (secrets are kept).
+
+## Bot check & usage emails
+
+Both cover the chat and the live search (`worker/guard.ts`, `src/visitorCheck.ts`).
+
+**Bot check.** Uses [Cloudflare Turnstile](https://developers.cloudflare.com/turnstile/), which is
+free. It is off until both keys are set, and the site works without it. To switch it on:
+
+1. In the Cloudflare dashboard, open Turnstile and add a widget in Managed mode for the hostnames
+   `atlasodysseytravels.com` and `www.atlasodysseytravels.com`.
+2. In the `atlasodyssey` Worker, open Settings > Variables and Secrets and add the two keys as
+   **secrets** named `TURNSTILE_SITE_KEY` and `TURNSTILE_SECRET_KEY`.
+
+Most visitors see nothing. The browser swaps one check for a signed pass that lasts an hour and only
+works from the same connection. A visitor who fails can still use the request form, and the results
+page shows the sample sailings. If Cloudflare can't answer or the secret key is wrong, visitors are let
+through and the caps above still apply.
+
+**Usage emails.** Sent to `ALERT_TO` when a month's searches or chat messages reach 80% and 100% of the
+cap, when a day's cap is reached, and when the Turnstile secret key is wrong. Each is sent once.
+They need the same email setup as inquiry alerts.
 
 ## Route maps
 

@@ -2,6 +2,21 @@ import { Hono } from "hono";
 import admin from "./admin";
 import { chatPrompt, chatSchema, describeShown, parseChatResult, sanitizeMessages } from "./chat";
 import { buildIndex, candidates, centroid, lookupPort, pickNearest, sanitizePlaces, type Point } from "./geo";
+import {
+  botCheckKey,
+  CHAT_METER,
+  hasPass,
+  makePass,
+  PASS_HEADER,
+  releaseSlot,
+  SEARCH_METER,
+  takeAll,
+  takeSlot,
+  verifyVisitor,
+  visitorHash,
+  wholeNumber,
+  type Taken,
+} from "./guard";
 import { PORTS } from "./ports";
 import { runSpy } from "./priceSpy";
 
@@ -13,11 +28,19 @@ type Bindings = Env & {
   GEMINI_API_KEY?: string;
   GEMINI_MODEL?: string;
   ADMIN_TOKEN?: string;
-  // Spending guards, as plain-text vars. All fall back to the defaults below.
+  // Spending guards. All fall back to the defaults below. Set them under "vars" in
+  // wrangler.jsonc: plain-text variables added in the dashboard are removed by the next deploy.
   SEARCH_MONTHLY_CAP?: string;
+  SEARCH_DAILY_CAP?: string;
   SEARCH_HOURLY_PER_IP?: string;
+  SEARCH_DAILY_PER_IP?: string;
   CHAT_MONTHLY_CAP?: string;
+  CHAT_DAILY_CAP?: string;
   CHAT_HOURLY_PER_IP?: string;
+  CHAT_DAILY_PER_IP?: string;
+  // Bot check (Cloudflare Turnstile). Off until both are set. See guard.ts.
+  TURNSTILE_SITE_KEY?: string;
+  TURNSTILE_SECRET_KEY?: string;
   // Inquiry email alerts (optional). SEND_EMAIL is the Email Service binding in
   // wrangler.jsonc. ALERT_TO is the address that gets the alert: set it as a secret
   // so it stays out of this public repo, and verify it as a destination address in
@@ -44,6 +67,28 @@ app.get("/api/", (c) =>
 );
 
 // ---------------------------------------------------------------------------
+// Bot check for the search and the chat (see guard.ts).
+// ---------------------------------------------------------------------------
+app.get("/api/visitor-check", (c) => {
+  c.header("cache-control", "no-store");
+  return c.json({ siteKey: botCheckKey(c.env) });
+});
+
+app.post("/api/visitor-check", async (c) => {
+  if (!botCheckKey(c.env)) return c.json({ pass: null });
+  const body = (await c.req.json().catch(() => null)) as { token?: unknown } | null;
+  const token = str(body?.token, 2049);
+  if (!token || token.length > 2048) return c.json({ error: "Invalid request." }, 400);
+  // Only the wrong-key email needs the table, so a database problem mustn't fail the check.
+  await ensureSearchTables(c.env.DB).catch((err) => console.error("Search tables unavailable", err));
+  const ip = c.req.header("cf-connecting-ip");
+  if (!(await verifyVisitor(c.env, token, ip, (work) => c.executionCtx.waitUntil(work)))) {
+    return c.json({ error: "The visitor check failed." }, 403);
+  }
+  return c.json({ pass: await makePass(c.env.TURNSTILE_SECRET_KEY!, await visitorHash(ip)) });
+});
+
+// ---------------------------------------------------------------------------
 // Live cruise search: Gemini with Google Search grounding.
 // ---------------------------------------------------------------------------
 // gemini-2.5-flash was shut down on Dec 1, 2026. Grounding with Google Search needs a paid-tier key.
@@ -52,10 +97,13 @@ app.get("/api/", (c) =>
 const DEFAULT_MODEL = "gemini-3.5-flash-lite";
 
 // Spending guards. Every search that reaches Google costs money, so each one first
-// takes a slot from a monthly budget and from a per-visitor hourly budget. Repeat
-// searches are answered from a cache and cost nothing.
+// takes a slot from a monthly, a daily and a per-visitor budget. Repeat searches are
+// answered from a cache and cost nothing. The daily budget is four to five times an average day's
+// share of the month: room for a busy ad, but no single day can use up the month.
 const DEFAULT_MONTHLY_CAP = 500;
+const DEFAULT_DAILY_CAP = 75;
 const DEFAULT_HOURLY_PER_IP = 5;
+const DEFAULT_DAILY_PER_IP = 15;
 const CACHE_TTL_SECONDS = 24 * 60 * 60;
 // Hard ceiling on one reply (thinking tokens included), so one call has a bounded cost.
 const MAX_OUTPUT_TOKENS = 2048;
@@ -172,40 +220,6 @@ async function ensureSearchTables(db: D1Database) {
   searchTablesReady = true;
 }
 
-// Takes one slot from `bucket` unless it already holds `cap`. One atomic statement, so
-// simultaneous searches can't push the count past the cap.
-async function takeSlot(db: D1Database, bucket: string, cap: number): Promise<boolean> {
-  if (cap < 1) return false;
-  const row = await db
-    .prepare(
-      `INSERT INTO search_limits (bucket, count) VALUES (?, 1)
-       ON CONFLICT(bucket) DO UPDATE SET count = count + 1 WHERE count < ?
-       RETURNING count`,
-    )
-    .bind(bucket, cap)
-    .first();
-  return row !== null;
-}
-
-async function releaseSlot(db: D1Database, bucket: string) {
-  await db
-    .prepare("UPDATE search_limits SET count = count - 1 WHERE bucket = ? AND count > 0")
-    .bind(bucket)
-    .run()
-    .catch(() => {});
-}
-
-const wholeNumber = (v: string | undefined, fallback: number) => {
-  const n = Number(v);
-  return v !== undefined && v !== "" && Number.isInteger(n) && n >= 0 ? n : fallback;
-};
-
-// Visitors are only ever stored as a short hash, never as an IP address.
-async function shortHash(text: string): Promise<string> {
-  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return [...new Uint8Array(digest).slice(0, 8)].map((b) => b.toString(16).padStart(2, "0")).join("");
-}
-
 // The "what matters most" answers the cruise finder offers (src/inquiry.ts, PRIORITIES). Only these exact
 // values reach the prompt: anything else is dropped, so nobody can slip free text in or fill the cache with
 // made-up variations. Keep in sync with the front end.
@@ -251,8 +265,8 @@ app.post("/api/search", async (c) => {
 
   const db = c.env.DB;
   const now = new Date();
-  const monthBucket = `month:${now.toISOString().slice(0, 7)}`;
-  const ipBucket = `ip:${await shortHash(c.req.header("cf-connecting-ip") ?? "unknown")}:${now.toISOString().slice(0, 13)}`;
+  const visitor = await visitorHash(c.req.header("cf-connecting-ip"));
+  let slots: Taken;
 
   // Cache first: a repeated search costs nothing and uses no budget.
   // Any database failure below stops the search instead of letting it run unmetered.
@@ -264,14 +278,23 @@ app.post("/api/search", async (c) => {
       .first<{ cruises: string }>();
     if (hit) return c.json({ cruises: JSON.parse(hit.cruises) as LiveCruise[], cached: true });
 
-    const hourlyCap = wholeNumber(c.env.SEARCH_HOURLY_PER_IP, DEFAULT_HOURLY_PER_IP);
-    if (!(await takeSlot(db, ipBucket, hourlyCap))) {
-      return c.json({ error: "Too many searches. Please try again later." }, 429);
+    if (!(await hasPass(c.env, visitor, c.req.header(PASS_HEADER)))) {
+      return c.json({ error: "Please confirm you're a person and try again.", check: true }, 403);
     }
-    const monthlyCap = wholeNumber(c.env.SEARCH_MONTHLY_CAP, DEFAULT_MONTHLY_CAP);
-    if (!(await takeSlot(db, monthBucket, monthlyCap))) {
-      await releaseSlot(db, ipBucket);
-      return c.json({ error: "Live search has reached its monthly limit." }, 429);
+    const caps = {
+      visitorHour: wholeNumber(c.env.SEARCH_HOURLY_PER_IP, DEFAULT_HOURLY_PER_IP),
+      visitorDay: wholeNumber(c.env.SEARCH_DAILY_PER_IP, DEFAULT_DAILY_PER_IP),
+      day: wholeNumber(c.env.SEARCH_DAILY_CAP, DEFAULT_DAILY_CAP),
+      month: wholeNumber(c.env.SEARCH_MONTHLY_CAP, DEFAULT_MONTHLY_CAP),
+    };
+    slots = await takeAll(c.env, SEARCH_METER, visitor, caps, now, (work) => c.executionCtx.waitUntil(work));
+    if (!slots.ok) {
+      const error = {
+        visitor: "Too many searches. Please try again later.",
+        day: "Live search has reached its limit for today.",
+        month: "Live search has reached its monthly limit.",
+      }[slots.limit];
+      return c.json({ error }, 429);
     }
   } catch (err) {
     console.error("Search guard failed", err);
@@ -319,7 +342,7 @@ app.post("/api/search", async (c) => {
   if (!res.ok) {
     console.error("Gemini error", res.status, data.error?.message);
     // A failed request isn't billed, so give the budget slots back.
-    await Promise.all([releaseSlot(db, ipBucket), releaseSlot(db, monthBucket)]);
+    await slots.release();
     // `detail` is Google's own status and message (never the key). It makes setup
     // problems such as a retired model or a missing billing plan diagnosable.
     return c.json(
@@ -359,7 +382,9 @@ app.post("/api/search", async (c) => {
 // The browser sends the whole conversation each time, so nothing about it is stored here.
 // These calls don't use Google Search, which makes them far cheaper than a search.
 const DEFAULT_CHAT_MONTHLY_CAP = 3000;
+const DEFAULT_CHAT_DAILY_CAP = 450;
 const DEFAULT_CHAT_HOURLY_PER_IP = 40;
+const DEFAULT_CHAT_DAILY_PER_IP = 100;
 const CHAT_MAX_OUTPUT_TOKENS = 1024;
 const CHAT_TIMEOUT_MS = 20_000;
 
@@ -378,17 +403,28 @@ app.post("/api/chat", async (c) => {
 
   const db = c.env.DB;
   const now = new Date();
-  const monthBucket = `chat:${now.toISOString().slice(0, 7)}`;
-  const ipBucket = `chatip:${await shortHash(c.req.header("cf-connecting-ip") ?? "unknown")}:${now.toISOString().slice(0, 13)}`;
+  const visitor = await visitorHash(c.req.header("cf-connecting-ip"));
+  let slots: Taken;
   // As with search, a database failure stops the chat instead of letting it run unmetered.
   try {
     await ensureSearchTables(db);
-    if (!(await takeSlot(db, ipBucket, wholeNumber(c.env.CHAT_HOURLY_PER_IP, DEFAULT_CHAT_HOURLY_PER_IP)))) {
-      return c.json({ error: "Too many messages. Please try again later." }, 429);
+    if (!(await hasPass(c.env, visitor, c.req.header(PASS_HEADER)))) {
+      return c.json({ error: "Please confirm you're a person and try again.", check: true }, 403);
     }
-    if (!(await takeSlot(db, monthBucket, wholeNumber(c.env.CHAT_MONTHLY_CAP, DEFAULT_CHAT_MONTHLY_CAP)))) {
-      await releaseSlot(db, ipBucket);
-      return c.json({ error: "The chat has reached its monthly limit." }, 429);
+    const caps = {
+      visitorHour: wholeNumber(c.env.CHAT_HOURLY_PER_IP, DEFAULT_CHAT_HOURLY_PER_IP),
+      visitorDay: wholeNumber(c.env.CHAT_DAILY_PER_IP, DEFAULT_CHAT_DAILY_PER_IP),
+      day: wholeNumber(c.env.CHAT_DAILY_CAP, DEFAULT_CHAT_DAILY_CAP),
+      month: wholeNumber(c.env.CHAT_MONTHLY_CAP, DEFAULT_CHAT_MONTHLY_CAP),
+    };
+    slots = await takeAll(c.env, CHAT_METER, visitor, caps, now, (work) => c.executionCtx.waitUntil(work));
+    if (!slots.ok) {
+      const error = {
+        visitor: "Too many messages. Please try again later.",
+        day: "The chat has reached its limit for today.",
+        month: "The chat has reached its monthly limit.",
+      }[slots.limit];
+      return c.json({ error }, 429);
     }
   } catch (err) {
     console.error("Chat guard failed", err);
@@ -427,7 +463,7 @@ app.post("/api/chat", async (c) => {
   }
   if (!res.ok) {
     console.error("Gemini chat error", res.status, data.error?.message);
-    await Promise.all([releaseSlot(db, ipBucket), releaseSlot(db, monthBucket)]);
+    await slots.release();
     return c.json(
       {
         error: "The chat is unavailable right now.",
@@ -527,11 +563,11 @@ async function resolveUnknownStops(
     }
 
     if (liveLeft <= 0) continue;
-    if (!(await takeSlot(db, hourBucket, GEO_HOURLY_PER_IP))) {
+    if ((await takeSlot(db, hourBucket, GEO_HOURLY_PER_IP)) === null) {
       notes.push("hourly lookup limit reached");
       break;
     }
-    if (!(await takeSlot(db, dayBucket, GEO_DAILY_CAP))) {
+    if ((await takeSlot(db, dayBucket, GEO_DAILY_CAP)) === null) {
       await releaseSlot(db, hourBucket);
       notes.push("daily lookup limit reached");
       break;
@@ -570,7 +606,7 @@ app.post("/api/geocode", async (c) => {
   const notes: string[] = [];
   if (missing.length > 0) {
     try {
-      const ipHash = await shortHash(c.req.header("cf-connecting-ip") ?? "unknown");
+      const ipHash = await visitorHash(c.req.header("cf-connecting-ip"));
       await resolveUnknownStops(c.env, ipHash, places, points, missing, notes);
     } catch (err) {
       // The map is a nicety: a database problem just means fewer dots, never a failed card.

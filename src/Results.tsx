@@ -10,6 +10,7 @@ import {
 } from "./inquiry";
 import RouteMap from "./RouteMap";
 import { suggestSailings, type Match } from "./sailings";
+import { postWithPass } from "./visitorCheck";
 
 const money = (n: number) => `$${n.toLocaleString("en-US")}`;
 
@@ -152,12 +153,7 @@ export default function Results({
   useEffect(() => {
     const controller = new AbortController();
     setLive({ state: "loading" });
-    fetch("/api/search", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ preferences: prefs }),
-      signal: controller.signal,
-    })
+    postWithPass("/api/search", { preferences: prefs }, controller.signal)
       .then((res) => {
         if (!res.ok) throw new Error(String(res.status));
         return res.json() as Promise<{ cruises: LiveCruise[] }>;
