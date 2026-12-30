@@ -173,7 +173,7 @@ Rules for "reply":
 
 "trip": everything known from the whole conversation, with the latest word winning. Use "" or null for anything they haven't said or clearly implied. Never guess.
 - destination: region or places, in English, such as "Greek Isles" or "Alaska". Use "" if they are open to anywhere.
-- when: such as "March 2028", "June to August 2028" or "around Dec 22, 2027". Always a future time with the year, taking the next one coming up if they gave none.
+- when: "" until they give a month, season, date or year, because a year you filled in yourself is a guess. Otherwise such as "March 2028", "June to August 2028" or "around Dec 22, 2027". Always a future time with the year, taking the next one coming up if they gave none.
 - minNights and maxNights: "about a week" is 6 to 8, "10 nights" is 10 to 10.
 - guests: total number of people, children included.
 - adults and children: how many of each, counting anyone 18 or over as an adult. Use null unless they said it or it clearly follows, as in "me and my husband" (2 and 0) or "family of four, the kids are 6 and 9" (2 and 2). children is 0 only if you know none are coming.
@@ -183,7 +183,7 @@ Rules for "reply":
 - budget: the amount as a number in US dollars, and budgetIsTotal true if it covers the whole party rather than each person. "budget" is null if they gave no amount.
 - cruiseLine: only if they asked for one by name.
 - departurePort: the port or area they want to leave from.
-- travellers: one of ${oneOf("travellers")}, or "". Use "Family friendly" if children are coming, and "Adults only" only if they ask for a child-free ship.
+- travellers: one of ${oneOf("travellers")}, or "". Use "Family friendly" if children are coming, and "Adults only" only if they ask for a ship without children on board. A group that is all adults has not asked for that, so use "" for them.
 - focus: one of ${oneOf("focus")}, or "".
 - foodDrink: one of ${oneOf("foodDrink")}, or "".
 - evenings: one of ${oneOf("evenings")}, or "".
@@ -389,6 +389,28 @@ export function inventsPrice(reply: string, known: number[]): boolean {
   return amounts.some((a) => !known.some((k) => Math.abs(k - a) < 1));
 }
 
+const SAID_A_YEAR = /\b20\d\d\b|\b(this|next|any) ?(year|time)\b|\bwhenever\b|\bflexible\b/i;
+const NAMES_ADULTS = /\badults?\b/i;
+const WANTS_NO_CHILDREN =
+  /\badults?[- ]only\b|\bonly adults\b|\b(child|kid)(ren|s)?[- ]?free\b|\b(no|without|away from|avoid|not? want(ing)?|don['’]?t want|hate)( \w+){0,2} (kids|children)\b/i;
+
+/**
+ * Clears two things the model fills in without being told: a bare year when the visitor gave no
+ * date, which would skip the question about when, and an adults-only ship for a group that only
+ * said they are all adults, which would steer them to the few, pricier lines without children.
+ */
+function withoutGuesses(trip: unknown, theirWords: string): unknown {
+  if (!trip || typeof trip !== "object") return trip;
+  const t = { ...(trip as Record<string, unknown>) };
+  if (typeof t.when === "string" && /^\s*(any ?time( in)? )?20\d\d\s*$/i.test(t.when) && !SAID_A_YEAR.test(theirWords)) {
+    t.when = "";
+  }
+  if (t.travellers === "Adults only" && NAMES_ADULTS.test(theirWords) && !WANTS_NO_CHILDREN.test(theirWords)) {
+    t.travellers = "";
+  }
+  return t;
+}
+
 /** Checks the model's JSON. Returns null when it can't be used. */
 export function parseChatResult(
   raw: string,
@@ -413,7 +435,8 @@ export function parseChatResult(
   if (action !== "reply" && action !== "search" && action !== "handoff") return null;
   let reply = line(data.reply, 600);
   let offered = data.options;
-  const { preferences, missing, amounts } = toPreferences(data.trip, choices);
+  const theirWords = messages.filter((m) => m.role === "user").map((m) => m.text).join("\n");
+  const { preferences, missing, amounts } = toPreferences(withoutGuesses(data.trip, theirWords), choices);
 
   // The prompt asks for this too, but the limit has to hold even if the model ignores it.
   if (action === "reply" && shown.length === 0 && questionsAsked > MAX_QUESTIONS) {
