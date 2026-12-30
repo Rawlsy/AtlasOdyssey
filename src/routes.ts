@@ -40,7 +40,7 @@ export const HOME_FAQS: FaqItem[] = [
   },
   {
     q: "What happens if the cruise price drops after I book?",
-    a: "Before final payment, many cruise lines let us re-price your sailing or adjust perks when a lower fare appears. Just ask me to keep an eye on your sailing—if a better eligible rate opens up, I'll check the math and let you know.",
+    a: "I track your fare after you book. If it falls before your final payment and your cruise line allows the lower fare on your booking, I'll alert you and lock it in once you say yes. Some sales are for new bookings only or come with different perks, so I'll check that you really come out ahead before anything changes.",
   },
   {
     q: "Can you help with pre-cruise hotels, transfers, or travel insurance?",
