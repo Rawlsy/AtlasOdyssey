@@ -561,6 +561,32 @@ fieldset {
   color: var(--muted);
 }
 
+/* Price drop promise, under the steps */
+.price-promise {
+  display: grid;
+  grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr);
+  gap: 1rem clamp(1.5rem, 4vw, 3rem);
+  align-items: center;
+  margin-top: 1.5rem;
+  padding: clamp(1.5rem, 3vw, 2.25rem);
+  border-radius: var(--radius);
+  background: linear-gradient(135deg, var(--navy), var(--navy-deep));
+  box-shadow: 0 18px 40px -16px rgba(12, 9, 128, 0.5);
+  color: #fff;
+}
+.price-promise h3 {
+  font-size: clamp(1.4rem, 2.4vw, 1.75rem);
+}
+.price-promise > p {
+  margin: 0;
+  color: rgba(255, 255, 255, 0.85);
+}
+@media (max-width: 760px) {
+  .price-promise {
+    grid-template-columns: 1fr;
+  }
+}
+
 /* Destinations */
 .destinations {
   display: grid;

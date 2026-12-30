@@ -608,8 +608,8 @@ function WhyMe({ onRequestCall }: { onRequestCall: () => void }) {
       text: "Not all cabins or cruise lines feel the same. I steer you away from noisy decks, awkward itineraries, and mismatched ships.",
     },
     {
-      title: "Rate & perk watching",
-      text: "I check resident, military, and past-guest fares, ask about onboard credit promos, and re-check pricing before your final payment.",
+      title: "Price drop tracking",
+      text: "I keep tracking your fare after you book. If it falls, I alert you and work to lock in the lower price. I check resident, military, and past-guest fares too.",
     },
     {
       title: "One real person, start to finish",
@@ -700,7 +700,7 @@ function HowItWorks() {
     },
     {
       title: "I book it & watch over it",
-      text: "Once you approve, I book directly with the cruise line and stay available for price checks, add-ons, and questions until you're home.",
+      text: "Once you approve, I book directly with the cruise line, track your fare for price drops, and stay available for add-ons and questions until you're home.",
     },
   ];
   return (
@@ -719,6 +719,17 @@ function HowItWorks() {
             </li>
           ))}
         </ol>
+        <div className="price-promise" id="price-drops">
+          <div>
+            <p className="eyebrow eyebrow--gold">Price drop tracking · Free when you book with me</p>
+            <h3>If your cruise price falls, I'll alert you and lock in the lower price.</h3>
+          </div>
+          <p>
+            I keep tracking your fare after you book, so you don't have to. This applies up to your
+            final payment date, whenever your cruise line allows the lower fare on your booking.
+            Nothing changes without your OK.
+          </p>
+        </div>
       </div>
     </section>
   );
