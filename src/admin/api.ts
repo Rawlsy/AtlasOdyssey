@@ -67,6 +67,8 @@ export interface CheckResult {
 export interface SpyRun {
   ran_at: string;
   checked: number;
+  /** Watched, but with no page to read: the owner checks these. */
+  by_hand: number;
   failed: number;
   drops: number;
   results: CheckResult[];
@@ -92,7 +94,7 @@ export interface Stats {
     Booking,
     "id" | "client_name" | "property_name" | "supplier" | "total_price_cents" | "last_price_cents" | "last_checked_at" | "full_refund_date"
   > & { drop_cents: number })[];
-  spy: { watching: number; last_checked_at: string | null };
+  spy: { watching: number; last_checked_at: string | null; email_ready: boolean };
 }
 
 export class ApiError extends Error {

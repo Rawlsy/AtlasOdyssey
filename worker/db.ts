@@ -106,6 +106,12 @@ const SCHEMA = [
     error TEXT,
     trigger TEXT NOT NULL DEFAULT 'manual'
   )`,
+  // The lowest price already emailed to the owner, per booking (see priceAlerts.ts).
+  `CREATE TABLE IF NOT EXISTS price_alerts (
+    booking_id INTEGER PRIMARY KEY REFERENCES bookings(id) ON DELETE CASCADE,
+    price_cents INTEGER NOT NULL,
+    sent_at TEXT NOT NULL
+  )`,
   `CREATE INDEX IF NOT EXISTS idx_price_checks_booking ON price_checks(booking_id, checked_at)`,
 ];
 

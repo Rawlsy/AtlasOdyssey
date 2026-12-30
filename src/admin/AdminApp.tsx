@@ -81,6 +81,7 @@ export default function AdminApp() {
   // spy run
   const [runningSpy, setRunningSpy] = useState(false);
   const [spyRun, setSpyRun] = useState<SpyRun | null>(null);
+  const [emailNote, setEmailNote] = useState("");
 
   const checkSession = useCallback(async () => {
     try {
@@ -139,6 +140,16 @@ export default function AdminApp() {
       setError(err instanceof Error ? err.message : "Price spy run failed.");
     } finally {
       setRunningSpy(false);
+    }
+  }
+
+  async function handleTestEmail() {
+    setEmailNote("Sending…");
+    try {
+      await api("/spy/test-email", { method: "POST" });
+      setEmailNote("Sent. Check your inbox.");
+    } catch (err) {
+      setEmailNote(err instanceof Error ? err.message : "Could not send the email.");
     }
   }
 
@@ -225,8 +236,9 @@ export default function AdminApp() {
           <div className={`adm-banner ${spyRun.drops > 0 ? "adm-banner--drop" : spyRun.failed > 0 ? "adm-banner--err" : "adm-banner--ok"}`}>
             <span>
               <strong>Price spy finished:</strong> checked {spyRun.checked} booking{spyRun.checked === 1 ? "" : "s"} ·{" "}
-              <strong>{spyRun.drops}</strong> price drop{spyRun.drops === 1 ? "" : "s"} · {spyRun.failed} failed.
-              {spyRun.checked === 0 && " (Make sure a booking is 'booked', has auto-check enabled, a URL/pattern, and a future full refund date.)"}
+              <strong>{spyRun.drops}</strong> price drop{spyRun.drops === 1 ? "" : "s"} · {spyRun.failed} failed ·{" "}
+              {spyRun.by_hand} to check by hand.
+              {spyRun.checked + spyRun.by_hand === 0 && " (Make sure a booking is 'booked', has tracking on, and a future full refund date.)"}
             </span>
             <button type="button" className="adm-btn adm-btn--ghost adm-btn--sm" onClick={() => setSpyRun(null)}>
               Dismiss
@@ -273,6 +285,13 @@ export default function AdminApp() {
                   <h2>Price drops to rebook</h2>
                   <span className="adm-badge adm-badge--ok">{stats?.price_drops.length ?? 0}</span>
                 </div>
+                <p className="adm-hint" style={{ marginBottom: "0.75rem" }}>
+                  {stats && !stats.spy.email_ready ? "Emails are off: ALERT_TO is not set. " : "Drops are emailed to you after the daily check. "}
+                  <button type="button" className="adm-btn adm-btn--sm" onClick={handleTestEmail} disabled={emailNote === "Sending…"}>
+                    Send a test email
+                  </button>{" "}
+                  <span role="status">{emailNote}</span>
+                </p>
                 {!stats || stats.price_drops.length === 0 ? (
                   <p className="adm-empty">No price drops found inside the full-refund window.</p>
                 ) : (
