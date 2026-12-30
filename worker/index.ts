@@ -632,13 +632,12 @@ app.post("/api/geocode", async (c) => {
 
 // Every cruise request comes through here. Nothing is ever booked automatically:
 // each inquiry is a request for the owner to review and book by hand.
-type InquiryKind = "search" | "help" | "call" | "quiz";
+type InquiryKind = "search" | "help" | "call";
 
 const INQUIRY_KINDS: Record<InquiryKind, { label: string; heading: string }> = {
   search: { label: "cruise request", heading: "New cruise request from the website." },
   help: { label: "help request", heading: "New help request from the website." },
   call: { label: "15-min call request", heading: "New 15-minute call request from the website." },
-  quiz: { label: "cruise quiz match", heading: "New cruise quiz submission from the website." },
 };
 
 // Created on first use; Workers Builds only runs `wrangler deploy`, not D1 migrations.
@@ -671,8 +670,6 @@ const SUBSCRIBERS_SCHEMA = `CREATE TABLE IF NOT EXISTS cruise_subscribers (
 )`;
 
 const ALLOWED_EVENTS = new Set([
-  "quiz_started",
-  "quiz_completed",
   "card_opened",
   "search_fallback_inquiry",
   "call_cta_clicked",

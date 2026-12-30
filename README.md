@@ -4,7 +4,7 @@ A full-stack personal cruise advisor site on Cloudflare Workers: a React front e
 served as static assets, with a [Hono](https://hono.dev) API running in the same Worker.
 
 ```
-src/              React app (client), cruise finder chat, Cruise Quiz, deals, routes, SEO landing pages
+src/              React app (client), cruise finder chat, deals, routes, SEO landing pages
 worker/           Hono API — handles /api/*
 scripts/          Post-build SEO prerendering for landing & legal routes
 public/           Brand logos, photography, og-share.jpg, robots.txt, sitemap.xml
@@ -37,7 +37,7 @@ Everything except `/api/*` is served as a static asset (unknown paths fall back 
 
 ## Inquiries, confirmations & alerts
 
-The site sends inquiries (`kind`: `"search"`, `"help"`, `"call"`, `"quiz"`) to
+The site sends inquiries (`kind`: `"search"`, `"help"`, `"call"`) to
 `POST /api/inquiries`. Nothing is ever booked automatically: every inquiry is a request
 for the owner to review and book personally ($0 client planning fee). Each inquiry is logged
 to Workers Logs (`"event":"inquiry"`) and stored in D1 (`cruise_inquiries`).
@@ -63,13 +63,13 @@ signups in D1 (`cruise_subscribers`). Read subscribers with `GET /api/subscriber
 
 ## Funnel events
 
-Client interactions (quiz starts/completions, card opens, fallback requests, deal opens,
+Client interactions (chats started, card opens, fallback requests, deal opens,
 checklist unlocks, call CTAs) send anonymous, cookie-free events to `POST /api/events`,
 which logs `"event":"funnel"` to Workers Logs with zero personal data.
 
 ## Cruise finder chat
 
-The finder on the homepage (`src/CruiseChat.tsx`) is a conversation. The visitor describes a
+The finder at the top of the homepage (`src/CruiseChat.tsx`) is a conversation. The visitor describes a
 cruise, `POST /api/chat` asks about any gaps that matter, and once it knows enough the page
 calls `POST /api/search` (below) for real sailings. The old search form is one click away.
 

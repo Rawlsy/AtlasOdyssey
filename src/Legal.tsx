@@ -49,7 +49,7 @@ export function PrivacyPage() {
           you give it), cabin preference, how you'd like to be contacted, and your message.
         </li>
         <li>
-          <strong>Cruise preferences &amp; quiz answers:</strong> destination, travel dates,
+          <strong>Cruise preferences:</strong> destination, travel dates,
           length, number of guests, budget, travel style, and preferred cruise line.
         </li>
         <li>
@@ -66,7 +66,7 @@ export function PrivacyPage() {
           <strong>Technical &amp; aggregate usage data:</strong> our hosting provider keeps
           basic server logs, such as IP address (hashed for search rate-limiting), browser
           type, and pages requested. We also log anonymous, cookie-free interaction counts
-          (like quiz completions) without storing personal information.
+          (like how many chats were started) without storing personal information.
         </li>
       </ul>
       <p>We don't use advertising cookies, and we don't sell your information.</p>

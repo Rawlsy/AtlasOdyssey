@@ -1,5 +1,4 @@
 import { useMemo, useState, type FormEvent } from "react";
-import CruiseQuiz from "./CruiseQuiz";
 import {
   BUDGETS,
   CRUISE_LINES,
@@ -120,8 +119,6 @@ export default function LandingPage({
           </div>
         </div>
       </section>
-
-      {page.includeQuiz && <CruiseQuiz id="guide-quiz" onLaunchSearch={onRunSearch} />}
 
       <section className="section section--tint" aria-labelledby="sample-title">
         <div className="wrap">

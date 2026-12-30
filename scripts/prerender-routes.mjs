@@ -133,10 +133,10 @@ const ROUTES = [
     slug: "/first-time-cruisers",
     title: "First-Time Cruise Advisor & Starter Guide ($0 Fee) | Atlas Odyssey",
     description:
-      "New to cruising? Take our 30-second Cruise Match Quiz and get jargon-free help picking your first ship, cabin, and itinerary at $0 booking fee.",
+      "New to cruising? Get jargon-free help picking your first ship, cabin, and itinerary from a personal cruise advisor at $0 booking fee.",
     h1: "Your first cruise, minus the overwhelm.",
     summary:
-      "Plain-English guidance on cruise length, mid-ship cabins, budgeting extras, and a 30-second Cruise Match Quiz—always $0 booking fee.",
+      "Plain-English guidance on cruise length, mid-ship cabins, and budgeting extras—always $0 booking fee.",
     ogImage: DEFAULT_OG_IMAGE,
     faqs: [
       {

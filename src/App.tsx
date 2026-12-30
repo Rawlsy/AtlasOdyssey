@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from "react";
 import AdminApp from "./admin/AdminApp";
 import CruiseChat from "./CruiseChat";
-import CruiseQuiz from "./CruiseQuiz";
 import { FEATURED_DEALS, type FeaturedDeal } from "./deals";
 import {
   BUDGETS,
@@ -138,6 +137,8 @@ export default function App() {
   const [prefs, setPrefs] = useState<Preferences>(EMPTY_PREFS);
   const [results, setResults] = useState<Preferences | null>(null);
   const [callMode, setCallMode] = useState(false);
+  // Starts off the visitor's message when they pick a line or destination elsewhere on the page.
+  const [chatSeed, setChatSeed] = useState("");
 
   const landingPage = findLandingPage(path);
 
@@ -190,13 +191,15 @@ export default function App() {
   function pickLine(line: string) {
     trackEvent("partner_clicked", line);
     setPrefs((p) => ({ ...p, cruiseLine: line }));
+    setChatSeed(`I'd like to sail with ${line}. `);
     navigate("/", "#find");
   }
 
   function pickDestinationFilter(dest: string) {
     trackEvent("destination_opened", dest);
     setPrefs((p) => ({ ...p, destination: dest }));
-    setResults({ ...prefs, destination: dest });
+    setChatSeed(`I'd like a cruise in ${dest}. `);
+    navigate("/", "#find");
   }
 
   function requestCall() {
@@ -242,15 +245,14 @@ export default function App() {
           </>
         ) : (
           <>
-            <Hero onNavigate={navigate} onRequestCall={requestCall} />
-            <PartnerStrip onPickLine={pickLine} />
             <CruiseFinder
               prefs={prefs}
               setPrefs={setPrefs}
+              chatSeed={chatSeed}
               onResults={launchSearch}
-              onJumpQuiz={() => navigate("/", "#quiz")}
+              onRequestCall={requestCall}
             />
-            <CruiseQuiz onLaunchSearch={launchSearch} />
+            <PartnerStrip onPickLine={pickLine} />
             <WhyMe onRequestCall={requestCall} />
             <HowItWorks />
             <Specialties onNavigate={navigate} />
@@ -320,15 +322,6 @@ export function Header({
             Find a cruise
           </a>
           <a
-            href="/#quiz"
-            onClick={(e) => {
-              e.preventDefault();
-              go("/", "#quiz");
-            }}
-          >
-            Cruise quiz
-          </a>
-          <a
             href="/#destinations"
             onClick={(e) => {
               e.preventDefault();
@@ -385,9 +378,6 @@ export function Header({
             <a href="/#find" onClick={(e) => { e.preventDefault(); go("/", "#find"); }}>
               Find a cruise
             </a>
-            <a href="/#quiz" onClick={(e) => { e.preventDefault(); go("/", "#quiz"); }}>
-              30-second cruise quiz
-            </a>
             <a href="/#why" onClick={(e) => { e.preventDefault(); go("/", "#why"); }}>
               Why book with me ($0 fee)
             </a>
@@ -419,73 +409,6 @@ export function Header({
   );
 }
 
-function Hero({
-  onNavigate,
-  onRequestCall,
-}: {
-  onNavigate: (path: string, hash?: string) => void;
-  onRequestCall: () => void;
-}) {
-  return (
-    <section className="hero" id="top">
-      <img
-        className="hero__img"
-        src="/images/hero-cruise-ship.webp"
-        alt="A white cruise ship sailing across a calm blue sea at golden hour"
-        width="1360"
-        height="768"
-        fetchPriority="high"
-      />
-      <div className="wrap hero__wrap">
-        <div className="hero__inner">
-          <p className="eyebrow">Personal cruise advisor · $0 booking fee</p>
-          <h1>Find the voyage that fits you.</h1>
-          <p className="hero__lede">
-            Same cruise-line price as booking direct—often with extra perks—and a real person
-            handling cabin picks, rate checks, and booking details. The cruise line pays me, never
-            you.
-          </p>
-          <div className="hero__actions">
-            <a
-              className="btn btn--gold"
-              href="#find"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate("/", "#find");
-              }}
-            >
-              Search cruises
-            </a>
-          </div>
-          <p className="hero__trust">
-            <span>$0 planning fee</span>
-            <span aria-hidden="true">·</span>
-            <span>Same direct fares</span>
-            <span aria-hidden="true">·</span>
-            <button type="button" className="hero__call-link" onClick={onRequestCall}>
-              Request a free 15-min call →
-            </button>
-          </p>
-        </div>
-      </div>
-      <Waves />
-    </section>
-  );
-}
-
-function Waves() {
-  return (
-    <svg
-      className="waves"
-      viewBox="0 0 1440 120"
-      preserveAspectRatio="none"
-      aria-hidden="true"
-    >
-      <path d="M0,64 C240,112 480,16 720,48 C960,80 1200,120 1440,72 L1440,120 L0,120 Z" />
-    </svg>
-  );
-}
-
 function PartnerStrip({ onPickLine }: { onPickLine: (line: string) => void }) {
   return (
     <section className="partners" aria-label="Cruise lines I book">
@@ -513,13 +436,15 @@ function PartnerStrip({ onPickLine }: { onPickLine: (line: string) => void }) {
 function CruiseFinder({
   prefs,
   setPrefs,
+  chatSeed,
   onResults,
-  onJumpQuiz,
+  onRequestCall,
 }: {
   prefs: Preferences;
   setPrefs: React.Dispatch<React.SetStateAction<Preferences>>;
+  chatSeed: string;
   onResults: (prefs: Preferences) => void;
-  onJumpQuiz: () => void;
+  onRequestCall: () => void;
 }) {
   const months = upcomingMonths();
   const [mode, setMode] = useState<"chat" | "form">("chat");
@@ -533,21 +458,30 @@ function CruiseFinder({
   }
 
   return (
-    <section className="section" id="find" aria-labelledby="find-title">
-      <div className="wrap">
-        <div className="section__head">
-          <p className="eyebrow">Cruise finder</p>
-          <h2 id="find-title">Describe your perfect cruise</h2>
-          <p className="section__lede">
-            Say it in your own words. The assistant asks about anything that's missing, then finds
-            real sailings that fit—no email required. When one catches your eye, I'll check live
-            fares, cabins, and perks for you.
+    <section className="chat-hero" id="find" aria-labelledby="find-title">
+      {/* Only a backdrop for the top of the page, so results below it stay easy to read. */}
+      <div className="chat-hero__band">
+        <img
+          className="chat-hero__img"
+          src="/images/hero-cruise-ship.webp"
+          alt=""
+          width="1360"
+          height="768"
+          fetchPriority="high"
+        />
+      </div>
+      <div className="wrap chat-hero__wrap">
+        <div className="chat-hero__head">
+          <p className="eyebrow eyebrow--gold">AI cruise finder · $0 booking fee</p>
+          <h1 id="find-title">Describe your perfect cruise.</h1>
+          <p className="chat-hero__lede">
+            Our AI finds real sailings that fit. Then I check the price and book it with you.
           </p>
         </div>
 
         {/* Hidden rather than removed, so switching to the form and back keeps the conversation. */}
         <div hidden={mode !== "chat"}>
-          <CruiseChat lineSeed={prefs.cruiseLine} onUseFilters={() => setMode("form")} />
+          <CruiseChat seed={chatSeed} onUseFilters={() => setMode("form")} />
         </div>
 
         <form
@@ -644,16 +578,20 @@ function CruiseFinder({
                 ← Describe it in your own words instead
               </button>
               <br />
-              $0 booking fee. Not sure where to start?{" "}
-              <button type="button" className="text-link" onClick={onJumpQuiz}>
-                Take the 30-second quiz →
-              </button>
+              $0 booking fee.
             </p>
             <button className="btn btn--navy" type="submit">
               Find my cruise
             </button>
           </div>
         </form>
+
+        <p className="chat-hero__trust">
+          Same price as booking direct · No email needed to search ·{" "}
+          <button type="button" className="text-link" onClick={onRequestCall}>
+            Request a free 15-min call
+          </button>
+        </p>
       </div>
     </section>
   );
@@ -753,8 +691,8 @@ function WhyMe({ onRequestCall }: { onRequestCall: () => void }) {
 function HowItWorks() {
   const steps = [
     {
-      title: "Search, quiz, or ask",
-      text: "Describe your perfect cruise to the finder, run the 30-second matcher, or simply tell me what you're dreaming of.",
+      title: "Tell the AI what you want",
+      text: "Describe your perfect cruise in the chat. It asks about anything missing, then shows you real sailings that fit.",
     },
     {
       title: "I compare options by hand",
@@ -1353,8 +1291,8 @@ export function Footer({
 
         <nav className="site-footer__col" aria-label="Legal & quick links">
           <h3>Quick links</h3>
-          <a href="/#quiz" onClick={(e) => { e.preventDefault(); if (onNavigate) onNavigate("/", "#quiz"); else window.location.href = "/#quiz"; }}>
-            30-second cruise quiz
+          <a href="/#find" onClick={(e) => { e.preventDefault(); if (onNavigate) onNavigate("/", "#find"); else window.location.href = "/#find"; }}>
+            Find a cruise with AI
           </a>
           <a href="/#guide" onClick={(e) => { e.preventDefault(); if (onNavigate) onNavigate("/", "#guide"); else window.location.href = "/#guide"; }}>
             Free cruiser checklist

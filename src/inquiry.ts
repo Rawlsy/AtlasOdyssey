@@ -23,7 +23,7 @@ export type Preferences = {
   fares?: number | null; // how many full fares the party is likely to pay
 };
 
-export type InquiryKind = "search" | "help" | "call" | "quiz";
+export type InquiryKind = "search" | "help" | "call";
 
 export type Inquiry = {
   kind: InquiryKind;
@@ -46,8 +46,6 @@ export type Subscription = {
 };
 
 export type FunnelEvent =
-  | "quiz_started"
-  | "quiz_completed"
   | "card_opened"
   | "search_fallback_inquiry"
   | "call_cta_clicked"

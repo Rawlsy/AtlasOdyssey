@@ -17,13 +17,12 @@ export type LandingPageConfig = {
   tipsHeading: string;
   tips: TipItem[];
   faqs: FaqItem[];
-  includeQuiz?: boolean;
 };
 
 export const HOMEPAGE_SEO = {
   title: "Atlas Odyssey · Personal Cruise Advisor ($0 Booking Fee)",
   description:
-    "Compare cruises, take a 30-second cruise match quiz, and book with a real personal advisor at $0 planning fee—the same price as booking direct.",
+    "Describe your perfect cruise to our AI cruise finder, see real sailings that fit, and book with a personal advisor at $0 planning fee—the same price as booking direct.",
 };
 
 export const HOME_FAQS: FaqItem[] = [
@@ -338,7 +337,7 @@ export const LANDING_PAGES: LandingPageConfig[] = [
     navLabel: "First-Time Cruisers",
     title: "First-Time Cruise Advisor & Starter Guide ($0 Fee) | Atlas Odyssey",
     metaDescription:
-      "New to cruising? Take our 30-second Cruise Match Quiz and get jargon-free help picking your first ship, cabin, and itinerary at $0 booking fee.",
+      "New to cruising? Get jargon-free help picking your first ship, cabin, and itinerary from a personal cruise advisor at $0 booking fee.",
     eyebrow: "Starter guide · First-time cruisers",
     h1: "Your first cruise, minus the overwhelm.",
     lede: "Short 4-night getaway or classic 7-night voyage? Balcony or interior? Drink package or pay-as-you-go? I walk you through every choice in plain English—$0 fee.",
@@ -347,7 +346,6 @@ export const LANDING_PAGES: LandingPageConfig[] = [
     defaultDestination: "Bahamas",
     defaultGuests: "2",
     tipsHeading: "4 things every first-time cruiser should know",
-    includeQuiz: true,
     tips: [
       {
         title: "Start with 4 to 7 nights from an easy port",
@@ -362,8 +360,8 @@ export const LANDING_PAGES: LandingPageConfig[] = [
         text: "Cruise fares cover lodging, main dining, buffet, pools, and shows. Set aside extra for port taxes/fees, daily crew gratuities, excursions, Wi-Fi, and specialty drinks.",
       },
       {
-        title: "Skip the guesswork with a 30-second quiz",
-        text: "Tell me who's sailing and your vibe below—I'll narrow hundreds of ships down to 2 or 3 genuinely great starter lines before you commit a dime.",
+        title: "Skip the guesswork with our AI cruise finder",
+        text: "Describe the trip you have in mind in the chat on our homepage. It asks about anything missing and shows you real sailings that fit, before you commit a dime.",
       },
     ],
     faqs: [
