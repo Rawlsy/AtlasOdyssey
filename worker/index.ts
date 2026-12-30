@@ -1,6 +1,14 @@
 import { Hono } from "hono";
 import admin from "./admin";
-import { chatPrompt, chatSchema, describeShown, parseChatResult, sanitizeMessages } from "./chat";
+import {
+  carriesChildren,
+  chatPrompt,
+  chatSchema,
+  describeShown,
+  KIDS_AGES,
+  parseChatResult,
+  sanitizeMessages,
+} from "./chat";
 import { buildIndex, candidates, centroid, lookupPort, pickNearest, sanitizePlaces, type Point } from "./geo";
 import {
   botCheckKey,
@@ -236,7 +244,8 @@ app.post("/api/search", async (c) => {
   }
   const body = (await c.req.json().catch(() => null)) as { preferences?: unknown } | null;
   const prefs = (body?.preferences ?? {}) as Record<string, unknown>;
-  // Number of guests doesn't change which sailings exist, so it's left out. That keeps
+  // The number of guests and cabins doesn't change which sailings exist, so it's left out (the
+  // page works out the totals). Children's ages only come in as a broad group. That keeps
   // the cache key (and the prompt) the same for everyone searching the same trip.
   const wants = (
     [
@@ -249,19 +258,20 @@ app.post("/api/search", async (c) => {
       ["Sea days or ports", "focus"],
       ["Food and drink", "foodDrink"],
       ["Evenings", "evenings"],
-      // Only the chat fills these two in.
+      // Only the chat fills these in.
+      ["Children's ages", "kids"],
       ["Departure port", "departurePort"],
       ["Other wishes", "details"],
     ] as const
   )
     .map(([label, key]) => {
       const v = str(prefs[key], key === "details" ? MAX.details : MAX.field).replace(/\s+/g, " ");
-      const allowed = PRIORITY_CHOICES[key];
+      const allowed: readonly string[] | undefined = key === "kids" ? KIDS_AGES : PRIORITY_CHOICES[key];
       return [label, allowed && !allowed.includes(v) ? "" : v] as const;
     })
     .filter(([, v]) => v);
-  // "v2": answers cached before sailing dates and cabin were returned must not be reused.
-  const cacheKey = "v2|" + (wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any");
+  // "v3": answers cached before adults-only lines were kept from families must not be reused.
+  const cacheKey = "v3|" + (wants.map(([label, v]) => `${label}=${v.toLowerCase()}`).join("|") || "any");
 
   const db = c.env.DB;
   const now = new Date();
@@ -365,7 +375,9 @@ app.post("/api/search", async (c) => {
   );
 
   const text = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
-  const cruises = parseCruises(text);
+  const found = parseCruises(text);
+  // The prompt asks for this too, but a family must never be offered a ship that won't take them.
+  const cruises = str(prefs.travellers, MAX.field) === "Family friendly" ? found.filter((r) => carriesChildren(r.cruiseLine)) : found;
   if (cruises.length > 0) {
     await db
       .prepare("INSERT OR REPLACE INTO search_cache (key, created_at, cruises) VALUES (?, ?, ?)")
@@ -385,7 +397,7 @@ const DEFAULT_CHAT_MONTHLY_CAP = 3000;
 const DEFAULT_CHAT_DAILY_CAP = 450;
 const DEFAULT_CHAT_HOURLY_PER_IP = 40;
 const DEFAULT_CHAT_DAILY_PER_IP = 100;
-const CHAT_MAX_OUTPUT_TOKENS = 1024;
+const CHAT_MAX_OUTPUT_TOKENS = 1536;
 const CHAT_TIMEOUT_MS = 20_000;
 
 app.post("/api/chat", async (c) => {
@@ -396,6 +408,7 @@ app.post("/api/chat", async (c) => {
     messages?: unknown;
     shown?: unknown;
     searched?: unknown;
+    asked?: unknown;
   } | null;
   const messages = sanitizeMessages(body?.messages);
   if (!messages) return c.json({ error: "Invalid request." }, 400);
@@ -474,7 +487,7 @@ app.post("/api/chat", async (c) => {
   }
 
   const raw = (data.candidates?.[0]?.content?.parts ?? []).map((p) => p.text ?? "").join("");
-  const result = parseChatResult(raw, PRIORITY_CHOICES, messages, shown, questionsAsked);
+  const result = parseChatResult(raw, PRIORITY_CHOICES, messages, shown, questionsAsked, body?.searched === true, body?.asked);
   // Usage only: what visitors say is never logged.
   console.log(
     JSON.stringify({ event: "chat_usage", model, action: result?.action ?? "unusable", usage: data.usageMetadata }),
@@ -619,13 +632,12 @@ app.post("/api/geocode", async (c) => {
 
 // Every cruise request comes through here. Nothing is ever booked automatically:
 // each inquiry is a request for the owner to review and book by hand.
-type InquiryKind = "search" | "help" | "call" | "quiz";
+type InquiryKind = "search" | "help" | "call";
 
 const INQUIRY_KINDS: Record<InquiryKind, { label: string; heading: string }> = {
   search: { label: "cruise request", heading: "New cruise request from the website." },
   help: { label: "help request", heading: "New help request from the website." },
   call: { label: "15-min call request", heading: "New 15-minute call request from the website." },
-  quiz: { label: "cruise quiz match", heading: "New cruise quiz submission from the website." },
 };
 
 // Created on first use; Workers Builds only runs `wrangler deploy`, not D1 migrations.
@@ -658,8 +670,6 @@ const SUBSCRIBERS_SCHEMA = `CREATE TABLE IF NOT EXISTS cruise_subscribers (
 )`;
 
 const ALLOWED_EVENTS = new Set([
-  "quiz_started",
-  "quiz_completed",
   "card_opened",
   "search_fallback_inquiry",
   "call_cta_clicked",

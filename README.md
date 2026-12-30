@@ -4,7 +4,7 @@ A full-stack personal cruise advisor site on Cloudflare Workers: a React front e
 served as static assets, with a [Hono](https://hono.dev) API running in the same Worker.
 
 ```
-src/              React app (client), cruise finder chat, Cruise Quiz, deals, routes, SEO landing pages
+src/              React app (client), cruise finder chat, deals, routes, SEO landing pages
 worker/           Hono API — handles /api/*
 scripts/          Post-build SEO prerendering for landing & legal routes
 public/           Brand logos, photography, og-share.jpg, robots.txt, sitemap.xml
@@ -37,7 +37,7 @@ Everything except `/api/*` is served as a static asset (unknown paths fall back 
 
 ## Inquiries, confirmations & alerts
 
-The site sends inquiries (`kind`: `"search"`, `"help"`, `"call"`, `"quiz"`) to
+The site sends inquiries (`kind`: `"search"`, `"help"`, `"call"`) to
 `POST /api/inquiries`. Nothing is ever booked automatically: every inquiry is a request
 for the owner to review and book personally ($0 client planning fee). Each inquiry is logged
 to Workers Logs (`"event":"inquiry"`) and stored in D1 (`cruise_inquiries`).
@@ -63,13 +63,13 @@ signups in D1 (`cruise_subscribers`). Read subscribers with `GET /api/subscriber
 
 ## Funnel events
 
-Client interactions (quiz starts/completions, card opens, fallback requests, deal opens,
+Client interactions (chats started, card opens, fallback requests, deal opens,
 checklist unlocks, call CTAs) send anonymous, cookie-free events to `POST /api/events`,
 which logs `"event":"funnel"` to Workers Logs with zero personal data.
 
 ## Cruise finder chat
 
-The finder on the homepage (`src/CruiseChat.tsx`) is a conversation. The visitor describes a
+The finder at the top of the homepage (`src/CruiseChat.tsx`) is a conversation. The visitor describes a
 cruise, `POST /api/chat` asks about any gaps that matter, and once it knows enough the page
 calls `POST /api/search` (below) for real sailings. The old search form is one click away.
 
@@ -79,12 +79,20 @@ calls `POST /api/search` (below) for real sailings. The old search form is one c
   replaced. It never books. Once someone picks a sailing, wants to
   book or asks for a quote, it hands over to the request form, which sends the owner their contact
   details, the sailing they chose, their preferences, what they typed and the sailings they saw.
+- **House rules:** `GUIDELINES` at the top of `worker/chat.ts` is plain English. It keeps the chat on
+  cruising and lists the essentials to get before searching: where, when, who (adults, children and
+  their ages, and cabins for three or more people) and what (the kind of trip and a budget). "I'm
+  flexible" counts as an answer. If the model is about to search with one missing, the code asks
+  for it instead, at most once each.
+- **Who is going:** cabins and headcount stay out of the search, so its cache is still shared. They
+  set the estimated totals and the budget check instead, counting two fares for anyone alone in a
+  cabin. Lines that don't carry children are always removed from a family's results.
 - **No made-up results:** if the live search fails or finds nothing, the chat says so and offers
   the request form. It never shows the sample sailings.
 - **Privacy:** conversations are not stored or logged. What the visitor typed is added to an
   inquiry only when they send one.
 - **Limits:** `CHAT_MONTHLY_CAP` messages a month (default 3000), `CHAT_DAILY_CAP` a day (450),
-  `CHAT_HOURLY_PER_IP` an hour (40) and `CHAT_DAILY_PER_IP` a day (100) per visitor, 30 messages of 600 characters per chat, and a search after 4 questions at
+  `CHAT_HOURLY_PER_IP` an hour (40) and `CHAT_DAILY_PER_IP` a day (100) per visitor, 30 messages of 600 characters per chat, and a search after 6 questions at
   most. Token usage is logged to Workers Logs as `"event":"chat_usage"`.
 
 It uses the same `GEMINI_API_KEY` and `GEMINI_MODEL` as the search.

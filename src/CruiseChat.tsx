@@ -14,6 +14,7 @@ type ChatReply = {
   reply: string;
   options: string[];
   pick: number | null; // the sailing they chose, counting from 1
+  asked: string | null; // an essential the server stepped in to ask about
   preferences: Preferences;
 };
 type Outcome =
@@ -33,7 +34,7 @@ const EXAMPLES = [
 ];
 
 const GREETING =
-  "Tell me about your perfect cruise. Where would you love to go, when, who's coming, and what would make it special? Share as much or as little as you like and I'll ask about the rest.";
+  "Where would you love to go, when, and who's coming? I'll ask about anything you leave out.";
 
 const EMPTY_PREFS: Preferences = {
   destination: "", month: "", length: "", guests: "", budget: "", cruiseLine: "",
@@ -57,7 +58,7 @@ function chipsFor(p: Preferences): string[] {
     p.destination,
     p.month,
     p.length,
-    p.guests && `${p.guests} ${p.guests === "1" ? "guest" : "guests"}`,
+    p.party || (p.guests && `${p.guests} ${p.guests === "1" ? "guest" : "guests"}`),
     p.budget,
     p.cruiseLine,
     p.departurePort && `From ${p.departurePort}`,
@@ -88,11 +89,11 @@ function describeOutcome(matches: Match[]): string {
 }
 
 export default function CruiseChat({
-  lineSeed,
+  seed,
   onUseFilters,
 }: {
-  /** A cruise line picked elsewhere on the page, which starts off the visitor's message. */
-  lineSeed: string;
+  /** Starts off the visitor's message, from a line or destination picked elsewhere on the page. */
+  seed: string;
   onUseFilters: () => void;
 }) {
   const [messages, setMessages] = useState<Message[]>([]);
@@ -102,7 +103,9 @@ export default function CruiseChat({
   const [error, setError] = useState("");
   const [outcome, setOutcome] = useState<Outcome>({ state: "none" });
   const lastPrefs = useRef<Preferences>(EMPTY_PREFS);
+  const lastSeed = useRef("");
   const searched = useRef(false);
+  const asked = useRef<string[]>([]);
   const log = useRef<HTMLDivElement>(null);
   const input = useRef<HTMLTextAreaElement>(null);
   const below = useRef<HTMLDivElement>(null);
@@ -112,8 +115,12 @@ export default function CruiseChat({
   useEffect(() => () => request.current?.abort(), []);
 
   useEffect(() => {
-    if (lineSeed) setDraft((d) => (d.trim() ? d : `I'd like to sail with ${lineSeed}. `));
-  }, [lineSeed]);
+    if (!seed) return;
+    // Replaces an earlier pick, but never something the visitor typed.
+    const previous = lastSeed.current;
+    lastSeed.current = seed;
+    setDraft((d) => (!d.trim() || d === previous ? seed : d));
+  }, [seed]);
 
   // Scroll only the conversation, never the page, as messages arrive.
   useEffect(() => {
@@ -156,13 +163,14 @@ export default function CruiseChat({
           : [];
       const answer = await post<ChatReply>(
         "/api/chat",
-        { messages: history, shown, searched: searched.current },
+        { messages: history, shown, searched: searched.current, asked: asked.current },
         controller.signal,
       );
       const said: Message[] = [...history, { role: "assistant", text: answer.reply }];
       setMessages(said);
       setOptions(answer.options);
       lastPrefs.current = answer.preferences;
+      if (answer.asked) asked.current.push(answer.asked);
 
       if (answer.action === "handoff") {
         trackEvent("chat_handoff");
@@ -244,6 +252,7 @@ export default function CruiseChat({
     setOutcome({ state: "none" });
     lastPrefs.current = EMPTY_PREFS;
     searched.current = false;
+    asked.current = [];
     input.current?.focus({ preventScroll: true });
   }
 
@@ -318,33 +327,14 @@ export default function CruiseChat({
           )}
         </div>
 
-        {messages.length === 0 ? (
-          <div className="chat__options" role="group" aria-label="Examples to start from">
-            {EXAMPLES.map((ex) => (
-              <button
-                key={ex}
-                type="button"
-                className="chat__option"
-                onClick={() => {
-                  setDraft(ex);
-                  input.current?.focus({ preventScroll: true });
-                }}
-              >
-                {ex}
+        {messages.length > 0 && options.length > 0 && !busy && (
+          <div className="chat__options" role="group" aria-label="Quick answers">
+            {options.map((o) => (
+              <button key={o} type="button" className="chat__option" onClick={() => send(o)}>
+                {o}
               </button>
             ))}
           </div>
-        ) : (
-          options.length > 0 &&
-          !busy && (
-            <div className="chat__options" role="group" aria-label="Quick answers">
-              {options.map((o) => (
-                <button key={o} type="button" className="chat__option" onClick={() => send(o)}>
-                  {o}
-                </button>
-              ))}
-            </div>
-          )
         )}
 
         <form className="chat__composer" onSubmit={onSubmit}>
@@ -365,6 +355,25 @@ export default function CruiseChat({
             Send
           </button>
         </form>
+
+        {/* Below the box, so a phone shows where to type without scrolling. */}
+        {messages.length === 0 && (
+          <div className="chat__options" role="group" aria-label="Examples to start from">
+            {EXAMPLES.map((ex) => (
+              <button
+                key={ex}
+                type="button"
+                className="chat__option"
+                onClick={() => {
+                  setDraft(ex);
+                  input.current?.focus({ preventScroll: true });
+                }}
+              >
+                {ex}
+              </button>
+            ))}
+          </div>
+        )}
 
         <p className="form__note chat__note">
           Messages are answered by AI and processed by Google, so please leave out payment or
@@ -413,8 +422,9 @@ export default function CruiseChat({
             <p className="results__note">
               These come from a live web search, so dates and fares can change or be out of date.
               Pick one and I'll confirm the real price and cabin availability with the cruise line.
-              Prices are per person based on double occupancy and may exclude taxes, port fees, and
-              gratuities. Nothing is booked without your approval, and there is $0 booking fee.
+              Prices are per person based on two people in a cabin and may exclude taxes, port fees,
+              and gratuities. Estimated totals count two fares for anyone alone in a cabin; a 3rd or
+              4th person sharing one often sails for less. Nothing is booked without your approval, and there is $0 booking fee.
             </p>
           </>
         )}
