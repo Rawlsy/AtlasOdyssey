@@ -23,10 +23,16 @@ export type Preferences = {
   fares?: number | null; // how many full fares the party is likely to pay
 };
 
+// What the visitor wants arranged. The worker accepts only these exact values (worker/index.ts,
+// TRIP_TYPES), so keep the two lists in sync.
+export const TRIP_TYPES = ["Cruise", "All-inclusive resort", "Full trip planning", "Not sure yet"] as const;
+export type TripType = (typeof TRIP_TYPES)[number];
+
 export type InquiryKind = "search" | "help" | "call";
 
 export type Inquiry = {
   kind: InquiryKind;
+  tripType?: TripType; // left out on requests that are about a cruise by nature
   name: string;
   email: string;
   phone?: string;
@@ -53,6 +59,7 @@ export type FunnelEvent =
   | "guide_unlocked"
   | "partner_clicked"
   | "destination_opened"
+  | "service_clicked"
   | "chat_started"
   | "chat_results"
   | "chat_handoff";

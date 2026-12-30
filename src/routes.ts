@@ -22,7 +22,7 @@ export type LandingPageConfig = {
 export const HOMEPAGE_SEO = {
   title: "Atlas Odyssey · Personal Cruise Advisor ($0 Booking Fee)",
   description:
-    "Describe your perfect cruise to our AI cruise finder, see real sailings that fit, and book with a personal advisor at $0 planning fee—the same price as booking direct.",
+    "Describe your perfect cruise to our AI cruise finder and book with a personal advisor at $0 cruise booking fee. All-inclusive resorts and full trip planning too.",
 };
 
 export const HOME_FAQS: FaqItem[] = [
@@ -45,6 +45,10 @@ export const HOME_FAQS: FaqItem[] = [
   {
     q: "Can you help with pre-cruise hotels, transfers, or travel insurance?",
     a: "Yes. I always recommend flying in at least one day early so a flight delay never costs you the ship. I can help coordinate travel insurance quotes, pre-cruise hotel ideas, and port transfers alongside your sailing.",
+  },
+  {
+    q: "Do you only do cruises?",
+    a: "No. I also arrange all-inclusive resort stays and plan full trips from start to finish. The AI finder on this page searches cruises only, so for a resort or a full trip, send me a few details in the contact form and I'll work on it personally.",
   },
   {
     q: "Do you handle family reunions and group cruises?",

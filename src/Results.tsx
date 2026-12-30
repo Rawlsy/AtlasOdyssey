@@ -7,6 +7,7 @@ import {
   trackEvent,
   type Preferences,
   type SubmitState,
+  type TripType,
 } from "./inquiry";
 import RouteMap from "./RouteMap";
 import { suggestSailings, type Match } from "./sailings";
@@ -328,6 +329,7 @@ export function SearchSummaryCard({
   title = "None of these quite right? Send me your search.",
   description = "I'll hand-pick 3 better-fitting sailings across every cruise line—free of charge, with no obligation to book.",
   defaultOpen = false,
+  tripType,
 }: {
   prefs: Preferences;
   chips: string[];
@@ -336,6 +338,8 @@ export function SearchSummaryCard({
   title?: string;
   description?: string;
   defaultOpen?: boolean;
+  /** Set when the request isn't about a cruise, which drops the cruise-only questions and promises. */
+  tripType?: TripType;
 }) {
   const [open, setOpen] = useState(defaultOpen);
   const [status, setStatus] = useState<SubmitState>({ state: "idle" });
@@ -353,12 +357,13 @@ export function SearchSummaryCard({
     setStatus(
       await sendInquiry({
         kind: "search",
+        tripType,
         name: String(form.get("name") ?? ""),
         email: String(form.get("email") ?? ""),
         phone: String(form.get("phone") ?? ""),
         website: String(form.get("website") ?? ""),
         message:
-          `${conversation ? "Request from the cruise finder chat" : "Custom search request (no specific card chosen)"}\nSearch filters: ${chips.join(" · ")}` +
+          `${conversation ? "Request from the cruise finder chat" : "Custom search request (no specific card chosen)"}${chips.length > 0 ? `\nSearch filters: ${chips.join(" · ")}` : ""}` +
           (cabin && cabin !== "No preference" ? `\nCabin preference: ${cabin}` : "") +
           (note ? `\n\n${note}` : "") +
           (conversation ? `\n\n${conversation}` : ""),
@@ -374,8 +379,9 @@ export function SearchSummaryCard({
           {conversation ? "Got it. I'll take it from here." : "Got your search. I'll send 3 curated options."}
         </h3>
         <p>
-          Look for an email within one business day with real-time pricing, cabin recommendations,
-          and any available perks. $0 booking fee.
+          {tripType
+            ? "I'll read it personally and reply by email, usually within one business day."
+            : "Look for an email within one business day with real-time pricing, cabin recommendations, and any available perks. $0 booking fee."}
         </p>
       </div>
     );
@@ -417,22 +423,28 @@ export function SearchSummaryCard({
               <span>Phone / text (optional)</span>
               <input name="phone" type="tel" autoComplete="tel" />
             </label>
-            <label className="field">
-              <span>Cabin preference</span>
-              <select name="cabin" defaultValue="No preference">
-                {CABIN_TYPES.map((t) => (
-                  <option key={t} value={t}>
-                    {t}
-                  </option>
-                ))}
-              </select>
-            </label>
+            {!tripType && (
+              <label className="field">
+                <span>Cabin preference</span>
+                <select name="cabin" defaultValue="No preference">
+                  {CABIN_TYPES.map((t) => (
+                    <option key={t} value={t}>
+                      {t}
+                    </option>
+                  ))}
+                </select>
+              </label>
+            )}
             <label className="field field--wide">
-              <span>What would make it ideal? (optional)</span>
+              <span>{tripType ? "Tell me about the trip (optional)" : "What would make it ideal? (optional)"}</span>
               <textarea
                 name="notes"
                 rows={2}
-                placeholder="Departure port, special occasion, kid-friendly vs. adults-only, must-see ports…"
+                placeholder={
+                  tripType
+                    ? "Where, when, who's coming, budget, special occasion…"
+                    : "Departure port, special occasion, kid-friendly vs. adults-only, must-see ports…"
+                }
               />
             </label>
           </div>
@@ -441,7 +453,7 @@ export function SearchSummaryCard({
             <input name="website" tabIndex={-1} autoComplete="off" />
           </label>
           <div className="form__footer">
-            <p className="form__note">$0 planning fee. Nothing is booked without your approval.</p>
+            <p className="form__note">{tripType ? "" : "$0 planning fee. "}Nothing is booked without your approval.</p>
             <button className="btn btn--navy" type="submit" disabled={status.state === "sending"}>
               {status.state === "sending" ? "Sending…" : conversation ? "Send to my advisor" : "Send my search"}
             </button>

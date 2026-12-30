@@ -12,9 +12,11 @@ import {
   sendInquiry,
   sendSubscription,
   trackEvent,
+  TRIP_TYPES,
   upcomingMonths,
   type Preferences,
   type SubmitState,
+  type TripType,
 } from "./inquiry";
 import LandingPage from "./LandingPage";
 import { PrivacyPage, TermsPage } from "./Legal";
@@ -120,6 +122,32 @@ const SPECIALTIES = [
   },
 ] as const;
 
+// Arranged by hand from a request: the live search and the chat only cover cruises.
+const SERVICES: { tripType: TripType; eyebrow: string; title: string; text: string; cta: string }[] = [
+  {
+    tripType: "All-inclusive resort",
+    eyebrow: "Stay in one place",
+    title: "All-Inclusive Resorts",
+    text: "Tell me the kind of beach, pace, and budget you have in mind. I'll compare resorts and what each one really includes, then arrange the stay for you.",
+    cta: "Ask about resorts →",
+  },
+  {
+    tripType: "Full trip planning",
+    eyebrow: "Leave the details to me",
+    title: "Full Trip Planning",
+    text: "Have a place or an occasion in mind? I'll plan the whole trip around you, from where to stay to what to do, and bring it together in one plan.",
+    cta: "Plan my trip →",
+  },
+];
+
+// What to write in the contact form, by trip type.
+const MESSAGE_HINTS: Record<TripType, string> = {
+  Cruise: "Tell me about your dream cruise, or a booking you'd like help with…",
+  "All-inclusive resort": "Where you'd like to go, rough dates, who's coming (and children's ages), and your budget…",
+  "Full trip planning": "Where you'd like to go, rough dates, who's coming, your budget, and anything you don't want to miss…",
+  "Not sure yet": "Tell me a little about the trip you have in mind, or a booking you'd like help with…",
+};
+
 function normalizePath(pathname: string): string {
   return pathname.replace(/\/+$/, "") || "/";
 }
@@ -137,6 +165,7 @@ export default function App() {
   const [prefs, setPrefs] = useState<Preferences>(EMPTY_PREFS);
   const [results, setResults] = useState<Preferences | null>(null);
   const [callMode, setCallMode] = useState(false);
+  const [tripType, setTripType] = useState<TripType>("Not sure yet");
   // Starts off the visitor's message when they pick a line or destination elsewhere on the page.
   const [chatSeed, setChatSeed] = useState("");
 
@@ -202,6 +231,13 @@ export default function App() {
     navigate("/", "#find");
   }
 
+  function pickService(service: TripType) {
+    trackEvent("service_clicked", service);
+    setTripType(service);
+    setCallMode(false);
+    navigate("/", "#contact");
+  }
+
   function requestCall() {
     trackEvent("call_cta_clicked", path);
     if (SITE.bookingCallUrl) {
@@ -219,6 +255,15 @@ export default function App() {
     setPrefs(nextPrefs);
     setResults(nextPrefs);
   }
+
+  const contact = (
+    <Contact
+      callMode={callMode}
+      setCallMode={setCallMode}
+      tripType={tripType}
+      setTripType={setTripType}
+    />
+  );
 
   if (path === "/admin" || path.startsWith("/admin/")) {
     return <AdminApp />;
@@ -241,7 +286,7 @@ export default function App() {
               onNavigate={(slug) => navigate(slug)}
               onRunSearch={launchSearch}
             />
-            <Contact callMode={callMode} setCallMode={setCallMode} />
+            {contact}
           </>
         ) : (
           <>
@@ -253,6 +298,7 @@ export default function App() {
               onRequestCall={requestCall}
             />
             <PartnerStrip onPickLine={pickLine} />
+            <Services onPick={pickService} />
             <WhyMe onRequestCall={requestCall} />
             <HowItWorks />
             <Specialties onNavigate={navigate} />
@@ -266,7 +312,7 @@ export default function App() {
             />
             <LeadMagnet />
             <FaqSection />
-            <Contact callMode={callMode} setCallMode={setCallMode} />
+            {contact}
           </>
         )}
       </main>
@@ -331,6 +377,15 @@ export function Header({
             Destinations
           </a>
           <a
+            href="/#services"
+            onClick={(e) => {
+              e.preventDefault();
+              go("/", "#services");
+            }}
+          >
+            Resorts &amp; trips
+          </a>
+          <a
             href="/#why"
             onClick={(e) => {
               e.preventDefault();
@@ -377,6 +432,9 @@ export function Header({
           <div className="wrap mobile-nav__inner">
             <a href="/#find" onClick={(e) => { e.preventDefault(); go("/", "#find"); }}>
               Find a cruise
+            </a>
+            <a href="/#services" onClick={(e) => { e.preventDefault(); go("/", "#services"); }}>
+              All-inclusive resorts &amp; trip planning
             </a>
             <a href="/#why" onClick={(e) => { e.preventDefault(); go("/", "#why"); }}>
               Why book with me ($0 fee)
@@ -591,7 +649,44 @@ function CruiseFinder({
           <button type="button" className="text-link" onClick={onRequestCall}>
             Request a free 15-min call
           </button>
+          <br />
+          I also do <a href="#services">all-inclusive resorts and full trip planning</a>.
         </p>
+      </div>
+    </section>
+  );
+}
+
+function Services({ onPick }: { onPick: (service: TripType) => void }) {
+  return (
+    <section className="section section--tint" id="services" aria-labelledby="services-title">
+      <div className="wrap">
+        <div className="section__head">
+          <p className="eyebrow">More than cruises</p>
+          <h2 id="services-title">Resorts and full trips, planned for you.</h2>
+          <p className="section__lede">
+            Not every vacation needs a ship. Send me the basics and I'll take it from there
+            personally.
+          </p>
+        </div>
+        <div className="specialty-grid specialty-grid--two">
+          {SERVICES.map((s) => (
+            <a
+              key={s.tripType}
+              className="card specialty-card"
+              href="#contact"
+              onClick={(e) => {
+                e.preventDefault();
+                onPick(s.tripType);
+              }}
+            >
+              <p className="eyebrow">{s.eyebrow}</p>
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+              <span className="specialty-card__cta">{s.cta}</span>
+            </a>
+          ))}
+        </div>
       </div>
     </section>
   );
@@ -1083,9 +1178,13 @@ function FaqSection() {
 function Contact({
   callMode,
   setCallMode,
+  tripType,
+  setTripType,
 }: {
   callMode: boolean;
   setCallMode: React.Dispatch<React.SetStateAction<boolean>>;
+  tripType: TripType;
+  setTripType: (tripType: TripType) => void;
 }) {
   const [status, setStatus] = useState<SubmitState>({ state: "idle" });
 
@@ -1098,6 +1197,7 @@ function Contact({
     setStatus(
       await sendInquiry({
         kind: callMode ? "call" : "help",
+        tripType,
         name: String(form.get("name") ?? ""),
         email: String(form.get("email") ?? ""),
         phone: String(form.get("phone") ?? ""),
@@ -1116,14 +1216,14 @@ function Contact({
     <section className="section section--navy" id="contact" aria-labelledby="contact-title">
       <div className="wrap contact">
         <div className="contact__intro">
-          <p className="eyebrow eyebrow--gold">Free personal help · $0 fee</p>
+          <p className="eyebrow eyebrow--gold">Personal help · $0 fee on cruises</p>
           <h2 id="contact-title">
-            {callMode ? "Request a free 15-minute cruise call." : "Rather talk it through?"}
+            {callMode ? "Request a free 15-minute call." : "Rather talk it through?"}
           </h2>
           <p>
             {callMode
               ? "Share a quick note about your trip and the best times to reach you. I'll confirm a 15-minute call slot—no sales pressure, ever."
-              : "Not sure where to start, planning a group trip, celebrating something special, or wondering if you can transfer a booking you already made? Tell me a little about it and I'll reply personally."}
+              : "Dreaming of a cruise, an all-inclusive resort, or a whole trip planned for you? Not sure where to start, celebrating something special, or wondering if you can transfer a booking you already made? Tell me a little about it and I'll reply personally."}
           </p>
           <div className="contact__cta-wrap">
             {SITE.bookingCallUrl ? (
@@ -1164,6 +1264,18 @@ function Contact({
         ) : (
           <form className="card" onSubmit={onSubmit}>
             <div className="grid grid--2">
+              <label className="field field--wide">
+                <span>What are you planning?</span>
+                <select
+                  name="tripType"
+                  value={tripType}
+                  onChange={(e) => setTripType(e.target.value as TripType)}
+                >
+                  {TRIP_TYPES.map((t) => (
+                    <option key={t}>{t}</option>
+                  ))}
+                </select>
+              </label>
               <Field label="Your name" name="name" autoComplete="name" required />
               <Field label="Email" name="email" type="email" autoComplete="email" required />
               <Field
@@ -1202,14 +1314,15 @@ function Contact({
                   placeholder={
                     callMode
                       ? "Destination ideas, dates, number of guests, or questions about transferring an existing booking…"
-                      : "Tell me about your dream cruise—or a booking you'd like help with…"
+                      : MESSAGE_HINTS[tripType]
                   }
                 />
               </label>
             </div>
             <Honeypot />
             <div className="form__footer">
-              <p className="form__note">$0 fee. Always human, never automated booking.</p>
+              <p className="form__note">{tripType === "Cruise" ? "$0 booking fee. " : ""}Always human. Nothing is booked without
+                your approval.</p>
               <button
                 className="btn btn--navy"
                 type="submit"
@@ -1254,9 +1367,9 @@ export function Footer({
           <img src="/logo.png" alt="Atlas Odyssey" width="96" height="123" />
           <div className="site-footer__text">
             <p>
-              <strong>Personally booked cruises · $0 client fee.</strong>
+              <strong>Cruises, all-inclusive resorts &amp; full trip planning.</strong>
             </p>
-            <p>Same price as booking direct. Independent advisor paid by the cruise lines.</p>
+            <p>Personally booked. Cruises cost the same as booking direct, with a $0 booking fee.</p>
             {(SITE.phone || SITE.email) && (
               <p className="site-footer__contact">
                 {SITE.phone && (

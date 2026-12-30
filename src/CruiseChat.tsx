@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from "react";
-import { trackEvent, type Preferences } from "./inquiry";
+import { trackEvent, type Preferences, type TripType } from "./inquiry";
 import { ResultCard, SearchSummaryCard, toMatch, type LiveCruise } from "./Results";
 import type { Match } from "./sailings";
 import { limitMessage, limitOf, WithEmailLink } from "./limits";
@@ -12,6 +12,7 @@ import { postWithPass, prepareVisitorCheck } from "./visitorCheck";
 type Message = { role: "user" | "assistant"; text: string };
 type ChatReply = {
   action: "reply" | "search" | "handoff";
+  service: "cruise" | "resort" | "trip"; // what a handoff is about
   reply: string;
   options: string[];
   pick: number | null; // the sailing they chose, counting from 1
@@ -20,9 +21,17 @@ type ChatReply = {
 };
 type Outcome =
   | { state: "none" }
-  | { state: "found"; prefs: Preferences; cruises: LiveCruise[]; matches: Match[]; formOpen: boolean; pick: Match | null }
+  | { state: "found"; prefs: Preferences; cruises: LiveCruise[]; matches: Match[]; formOpen: boolean; pick: Match | null; tripType?: TripType }
   // Nothing to show, or the visitor wants a person: offer the request form.
-  | { state: "form"; prefs: Preferences; title: string; description: string };
+  | { state: "form"; prefs: Preferences; title: string; description: string; tripType?: TripType };
+
+// Services the chat passes on instead of searching for.
+const OTHER_SERVICES: Record<"resort" | "trip", { tripType: TripType; title: string }> = {
+  resort: { tripType: "All-inclusive resort", title: "Ask your advisor about a resort" },
+  trip: { tripType: "Full trip planning", title: "Ask your advisor to plan your trip" },
+};
+const OTHER_SERVICE_DESCRIPTION =
+  "Add your contact details and anything you already know about the trip. Your advisor will reply personally, usually within one business day.";
 
 // Keep in sync with worker/chat.ts.
 const MAX_MESSAGES = 30;
@@ -138,16 +147,16 @@ export default function CruiseChat({
 
   const full = messages.length >= MAX_MESSAGES - 1;
 
-  function offerForm(title: string, description: string, prefs = lastPrefs.current) {
-    setOutcome({ state: "form", prefs, title, description });
+  function offerForm(title: string, description: string, prefs = lastPrefs.current, tripType?: TripType) {
+    setOutcome({ state: "form", prefs, title, description, tripType });
   }
 
   // Keeps any results on screen: they are probably what the visitor wants to ask about.
-  function offerFormBesideResults(title: string, description: string, pick: number | null = null) {
+  function offerFormBesideResults(title: string, description: string, pick: number | null = null, tripType?: TripType) {
     if (outcome.state === "found") {
-      setOutcome({ ...outcome, formOpen: true, pick: pick ? (outcome.matches[pick - 1] ?? null) : outcome.pick });
+      setOutcome({ ...outcome, formOpen: true, tripType, pick: tripType ? null : pick ? (outcome.matches[pick - 1] ?? null) : outcome.pick });
     } else {
-      offerForm(title, description);
+      offerForm(title, description, lastPrefs.current, tripType);
     }
   }
 
@@ -175,8 +184,10 @@ export default function CruiseChat({
       if (answer.asked) asked.current.push(answer.asked);
 
       if (answer.action === "handoff") {
-        trackEvent("chat_handoff");
-        offerFormBesideResults(
+        trackEvent("chat_handoff", answer.service);
+        const other = answer.service === "cruise" ? null : OTHER_SERVICES[answer.service];
+        if (other) offerFormBesideResults(other.title, OTHER_SERVICE_DESCRIPTION, null, other.tripType);
+        else offerFormBesideResults(
           "Send this to your advisor",
           "A real person reviews every request and makes every booking. You'll hear back by email, usually within one business day.",
           answer.pick,
@@ -283,6 +294,12 @@ export default function CruiseChat({
           .map((m, i) => `${i + 1}. ${sailingLine(m)}`)
           .join("\n")}`
       : conversation;
+
+  const otherService =
+    outcome.state === "found" && Object.values(OTHER_SERVICES).find((s) => s.tripType === outcome.tripType);
+  const outcomeOther = otherService
+    ? { title: otherService.title, description: OTHER_SERVICE_DESCRIPTION }
+    : null;
 
   return (
     <>
@@ -411,15 +428,17 @@ export default function CruiseChat({
             </ol>
             <div className="results__fallback-wrap" ref={formBelow}>
               <SearchSummaryCard
+                key={outcome.tripType ?? "cruise"}
+                tripType={outcome.tripType}
                 prefs={outcome.prefs}
                 chips={chipsFor(outcome.prefs)}
                 conversation={conversationWithResults}
                 defaultOpen={outcome.formOpen}
-                {...(outcome.formOpen && {
+                {...(outcome.formOpen && (outcomeOther ?? {
                   title: pick ? `Send ${pick.sailing.title} to your advisor` : "Send this to your advisor",
                   description:
                     "Add your contact details and your advisor will confirm the real price and cabins, then finish the booking with you. What you told me goes with it, so you won't have to repeat yourself.",
-                })}
+                }))}
               />
             </div>
             <p className="results__note">
@@ -433,6 +452,8 @@ export default function CruiseChat({
         )}
         {(outcome.state === "form" || (full && outcome.state === "none")) && (
           <SearchSummaryCard
+            key={(outcome.state === "form" && outcome.tripType) || "cruise"}
+            tripType={outcome.state === "form" ? outcome.tripType : undefined}
             prefs={outcome.state === "form" ? outcome.prefs : lastPrefs.current}
             chips={chipsFor(outcome.state === "form" ? outcome.prefs : lastPrefs.current)}
             conversation={conversation}

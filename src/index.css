@@ -1687,6 +1687,9 @@ fieldset {
   grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 1.25rem;
 }
+.specialty-grid--two {
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+}
 .specialty-card {
   display: flex;
   flex-direction: column;

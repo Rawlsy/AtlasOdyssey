@@ -638,11 +638,22 @@ app.post("/api/geocode", async (c) => {
 // each inquiry is a request for the owner to review and book by hand.
 type InquiryKind = "search" | "help" | "call";
 
-const INQUIRY_KINDS: Record<InquiryKind, { label: string; heading: string }> = {
-  search: { label: "cruise request", heading: "New cruise request from the website." },
-  help: { label: "help request", heading: "New help request from the website." },
-  call: { label: "15-min call request", heading: "New 15-minute call request from the website." },
+const INQUIRY_KINDS: Record<InquiryKind, string> = {
+  search: "cruise request",
+  help: "help request",
+  call: "15-min call request",
 };
+
+// What the visitor wants arranged. Keep in sync with TRIP_TYPES in src/inquiry.ts.
+const TRIP_TYPES = ["Cruise", "All-inclusive resort", "Full trip planning", "Not sure yet"];
+
+/** What to call a request in the owner's inbox, so the kind of trip shows without opening it. */
+function requestLabel({ kind, tripType }: Pick<Inquiry, "kind" | "tripType">): string {
+  if (kind === "call") return INQUIRY_KINDS.call + (tripType ? ` (${tripType})` : "");
+  if (tripType === "All-inclusive resort") return "all-inclusive resort request";
+  if (tripType === "Full trip planning") return "trip planning request";
+  return tripType === "Cruise" ? INQUIRY_KINDS.search : INQUIRY_KINDS[kind];
+}
 
 // Created on first use; Workers Builds only runs `wrangler deploy`, not D1 migrations.
 // Keep these exact 14 columns so existing live D1 tables never break without migrations.
@@ -681,6 +692,7 @@ const ALLOWED_EVENTS = new Set([
   "guide_unlocked",
   "partner_clicked",
   "destination_opened",
+  "service_clicked",
   "chat_started",
   "chat_results",
   "chat_handoff",
@@ -720,6 +732,7 @@ app.post("/api/inquiries", async (c) => {
     id: crypto.randomUUID(),
     receivedAt: new Date().toISOString(),
     kind,
+    tripType: TRIP_TYPES.includes(body.tripType as string) ? (body.tripType as string) : "",
     name,
     email,
     phone: str(body.phone, MAX.phone),
@@ -754,7 +767,8 @@ app.post("/api/inquiries", async (c) => {
         inquiry.email,
         inquiry.phone,
         inquiry.contactPreference,
-        inquiry.message,
+        // In the message because the table's columns are fixed (see INQUIRIES_SCHEMA).
+        inquiry.tripType ? `Trip type: ${inquiry.tripType}\n\n${inquiry.message}` : inquiry.message,
         inquiry.preferences.destination,
         inquiry.preferences.month,
         inquiry.preferences.length,
@@ -782,6 +796,7 @@ type Inquiry = {
   id: string;
   receivedAt: string;
   kind: InquiryKind;
+  tripType: string; // one of TRIP_TYPES, or ""
   name: string;
   email: string;
   phone: string;
@@ -802,15 +817,16 @@ const PREF_LABELS: [string, string][] = [
 async function sendInquiryAlert(env: Bindings, inquiry: Inquiry): Promise<void> {
   if (!env.SEND_EMAIL || !env.ALERT_TO) return; // Alerts not set up yet.
 
-  const meta = INQUIRY_KINDS[inquiry.kind];
+  const label = requestLabel(inquiry);
   const opt = (value: string, label: string) => (value ? `${label}: ${value}` : null);
   const lines = [
-    meta.heading,
+    `New ${label} from the website.`,
     "",
     `Name: ${inquiry.name}`,
     `Email: ${inquiry.email}`,
     opt(inquiry.phone, "Phone"),
     opt(inquiry.contactPreference, "Best way to reach them"),
+    opt(inquiry.tripType, "Trip type"),
     ...PREF_LABELS.map(([key, label]) => opt(inquiry.preferences[key] ?? "", label)),
     ...(inquiry.message ? ["", "Message:", inquiry.message] : []),
     "",
@@ -823,7 +839,7 @@ async function sendInquiryAlert(env: Bindings, inquiry: Inquiry): Promise<void> 
       from: { name: "Atlas Odyssey website", email: env.ALERT_FROM || "alerts@atlasodysseytravels.com" },
       to: env.ALERT_TO,
       replyTo: inquiry.email,
-      subject: `New ${meta.label} from ${inquiry.name.replace(/\s+/g, " ")}`,
+      subject: `New ${label} from ${inquiry.name.replace(/\s+/g, " ")}`,
       text: lines.join("\n"),
     });
   } catch (err) {
@@ -837,9 +853,14 @@ async function sendClientConfirmation(env: Bindings, inquiry: Inquiry): Promise<
   if (!env.SEND_EMAIL || !env.ALERT_TO) return;
 
   const firstName = inquiry.name.split(/\s+/)[0] || "there";
-  const prefLines = PREF_LABELS.map(([key, label]) =>
-    inquiry.preferences[key] ? `- ${label}: ${inquiry.preferences[key]}` : null,
-  ).filter((l): l is string => l !== null);
+  // The fee and fare promises below are about cruises, so other trips don't get them.
+  const isCruise = inquiry.tripType === "" || inquiry.tripType === "Cruise";
+  const prefLines = [
+    inquiry.tripType ? `- Trip type: ${inquiry.tripType}` : null,
+    ...PREF_LABELS.map(([key, label]) =>
+      inquiry.preferences[key] ? `- ${label}: ${inquiry.preferences[key]}` : null,
+    ),
+  ].filter((l): l is string => l !== null);
 
   const lines = [
     `Hi ${firstName},`,
@@ -847,12 +868,19 @@ async function sendClientConfirmation(env: Bindings, inquiry: Inquiry): Promise<
     "Thanks for reaching out to Atlas Odyssey! I received your request and I'm reviewing it personally.",
     "",
     "Here is what happens next:",
-    "- I check real-time cabin availability, current fares, and eligible discounts (resident, past-guest, military, or onboard credit).",
-    "- I'll send you clear options and honest recommendations, usually within one business day.",
-    "- There is $0 booking or planning fee — you pay the same price as booking direct, and nothing is ever booked without your approval.",
+    ...(isCruise
+      ? [
+          "- I check real-time cabin availability, current fares, and eligible discounts (resident, past-guest, military, or onboard credit).",
+          "- I'll send you clear options and honest recommendations, usually within one business day.",
+          "- There is $0 booking or planning fee — you pay the same price as booking direct, and nothing is ever booked without your approval.",
+        ]
+      : [
+          "- I go through what you told me and reply personally, usually within one business day, with first ideas or any questions I still have.",
+          "- I'll confirm the details and the full price with you first. Nothing is ever booked without your approval.",
+        ]),
     ...(prefLines.length ? ["", "What you shared:", ...prefLines] : []),
     ...(env.BOOKING_CALL_URL
-      ? ["", `Prefer a quick chat? Pick a time for a free 15-minute cruise call: ${env.BOOKING_CALL_URL}`]
+      ? ["", `Prefer a quick chat? Pick a time for a free 15-minute call: ${env.BOOKING_CALL_URL}`]
       : []),
     "",
     `Reference: ${inquiry.id}`,
@@ -867,7 +895,7 @@ async function sendClientConfirmation(env: Bindings, inquiry: Inquiry): Promise<
       from: { name: "Atlas Odyssey", email: env.ALERT_FROM || "alerts@atlasodysseytravels.com" },
       to: inquiry.email,
       ...(env.REPLY_TO ? { replyTo: env.REPLY_TO } : {}),
-      subject: "We received your cruise request — Atlas Odyssey",
+      subject: `We received your ${isCruise ? "cruise " : ""}request — Atlas Odyssey`,
       text: lines.join("\n"),
     });
   } catch (err) {
