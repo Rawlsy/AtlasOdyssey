@@ -39,7 +39,7 @@ export function PrivacyPage() {
 
       <p>
         {SITE.legalName} ("we", "us") runs this website to help travelers find and book
-        cruises. This policy explains what we collect, why, and the choices you have.
+        cruises, resort stays and other trips. This policy explains what we collect, why, and the choices you have.
       </p>
 
       <h2>What we collect</h2>
@@ -49,7 +49,7 @@ export function PrivacyPage() {
           you give it), cabin preference, how you'd like to be contacted, and your message.
         </li>
         <li>
-          <strong>Cruise preferences:</strong> destination, travel dates,
+          <strong>Trip preferences:</strong> type of trip, destination, travel dates,
           length, number of guests, budget, travel style, and preferred cruise line.
         </li>
         <li>
@@ -138,7 +138,7 @@ export function TermsPage() {
 
       <p>
         {SITE.legalName} is an independent travel advisor. These terms explain how we work
-        with you when you ask us to find or book a cruise.
+        with you when you ask us to find, plan or book a cruise, resort stay or other trip.
       </p>
 
       <h2>Our role &amp; fees</h2>
@@ -159,21 +159,21 @@ export function TermsPage() {
 
       <h2>Booking</h2>
       <p>
-        Nothing is booked without your approval. Before we book, we'll confirm the sailing,
-        cabin, price and the supplier's deposit, payment and cancellation rules with you.
+        Nothing is booked without your approval. Before we book, we'll confirm the sailing and
+        cabin, or the resort, room and other trip details, along with the price and the supplier's deposit, payment and cancellation rules with you.
       </p>
 
       <h2>Payments, changes and cancellations</h2>
       <p>
         Deposits, final payment dates, change fees and cancellation penalties are set by the
-        cruise line or supplier. We'll tell you what they are before you book. Refunds
+        cruise line, resort or other supplier. We'll tell you what they are before you book. Refunds
         follow the supplier's policy.
       </p>
 
       <h2>Travel documents and insurance</h2>
       <p>
         You're responsible for having valid passports, visas and health documents for every
-        port. We strongly recommend travel insurance and can help you find a policy.
+        port and country you visit. We strongly recommend travel insurance and can help you find a policy.
       </p>
 
       <h2>Limits of our responsibility</h2>

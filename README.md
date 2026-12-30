@@ -39,7 +39,10 @@ Everything except `/api/*` is served as a static asset (unknown paths fall back 
 
 The site sends inquiries (`kind`: `"search"`, `"help"`, `"call"`) to
 `POST /api/inquiries`. Nothing is ever booked automatically: every inquiry is a request
-for the owner to review and book personally ($0 client planning fee). Each inquiry is logged
+for the owner to review and book personally ($0 client planning fee on cruises). An optional
+`tripType` (cruise, all-inclusive resort, full trip planning, not sure yet) shows in the alert's
+subject and at the top of the stored message. The chat and live search only cover cruises; the
+chat hands resort and trip requests to the owner. Each inquiry is logged
 to Workers Logs (`"event":"inquiry"`) and stored in D1 (`cruise_inquiries`).
 
 Alert emails and client confirmations use Cloudflare Email Service (`SEND_EMAIL` binding):
