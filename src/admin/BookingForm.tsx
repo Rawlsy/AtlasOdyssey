@@ -12,12 +12,14 @@ const PATTERN_PLACEHOLDER: Record<ExtractMode, string> = {
   selector: 'e.g. meta[itemprop="price"]  or  .total-price',
   regex: 'e.g. "totalPrice"\\s*:\\s*"?([\\d,.]+)',
   json: "e.g. data.offers[0].price",
+  hotel: "",
 };
 
 const PATTERN_HINT: Record<ExtractMode, string> = {
   selector: "CSS selector for the price element. Reads content/data-price/value attributes first, otherwise the element text.",
   regex: "Case-insensitive regex. Use parentheses ( ) around the price number; otherwise the whole match is parsed.",
   json: "Dot path into a JSON response (supports array indices like items[0].total).",
+  hotel: "",
 };
 
 export function BookingForm({ booking, onSave, onClose }: Props) {
@@ -45,7 +47,7 @@ export function BookingForm({ booking, onSave, onClose }: Props) {
 
   const [spyEnabled, setSpyEnabled] = useState(Boolean(booking?.price_check_enabled));
   const [spyUrl, setSpyUrl] = useState(booking?.price_check_url ?? "");
-  const [spyMode, setSpyMode] = useState<ExtractMode>(booking?.price_extract_mode ?? "selector");
+  const [spyMode, setSpyMode] = useState<ExtractMode>(booking?.price_extract_mode ?? "hotel");
   const [spyPattern, setSpyPattern] = useState(booking?.price_extract_pattern ?? "");
 
   const [saving, setSaving] = useState(false);
@@ -57,13 +59,23 @@ export function BookingForm({ booking, onSave, onClose }: Props) {
     setTesting(true);
     setTestResult(null);
     try {
-      const res = await api<{ ok: boolean; price_cents?: number; error?: string }>("/spy/test", {
+      const res = await api<{ ok: boolean; price_cents?: number; matched?: string; error?: string }>("/spy/test", {
         method: "POST",
-        body: { url: spyUrl, mode: spyMode, pattern: spyPattern },
+        body: {
+          price_check_url: spyUrl,
+          price_extract_mode: spyMode,
+          price_extract_pattern: spyPattern,
+          property_name: propertyName,
+          destination,
+          room_category: roomCategory,
+          travel_start: travelStart,
+          travel_end: travelEnd,
+          travelers: Number(travelers) || 1,
+        },
       });
       setTestResult(
         res.ok
-          ? { ok: true, text: `Found price: ${money(res.price_cents)}` }
+          ? { ok: true, text: `Found price: ${money(res.price_cents)}${res.matched ? ` (${res.matched})` : ""}` }
           : { ok: false, text: res.error ?? "Check failed." },
       );
     } catch (err) {
@@ -148,7 +160,13 @@ export function BookingForm({ booking, onSave, onClose }: Props) {
           <div className="adm-form-grid">
             <div className="adm-field">
               <label htmlFor="f-type">Type</label>
-              <select id="f-type" className="adm-select" value={bookingType} onChange={(e) => setBookingType(e.target.value as BookingType)}>
+              <select id="f-type" className="adm-select" value={bookingType} onChange={(e) => {
+                  const next = e.target.value as BookingType;
+                  setBookingType(next);
+                  // Google Hotels only knows hotels; anything else needs a page to read.
+                  if (next === "hotel" && !spyUrl) setSpyMode("hotel");
+                  else if (next !== "hotel" && spyMode === "hotel") setSpyMode("selector");
+                }}>
                 {(Object.keys(TYPE_LABEL) as BookingType[]).map((t) => (
                   <option key={t} value={t}>
                     {TYPE_LABEL[t]}
@@ -252,12 +270,13 @@ export function BookingForm({ booking, onSave, onClose }: Props) {
                 Track this price daily until the full refund date
               </label>
               <p className="adm-hint">
-                You get an email when the price falls below the total price. Leave the selector empty if the price can&apos;t be read
-                automatically (for example behind a login), and the daily email reminds you to check it by hand.
+                You get an email when the price falls below the total price. Google Hotels finds a hotel by the name, room type and
+                dates above. To check a price by hand instead, pick another way and leave the selector empty: the daily email reminds
+                you.
               </p>
             </div>
             <div className="adm-field adm-span-full">
-              <label htmlFor="f-spy-url">Price page URL</label>
+              <label htmlFor="f-spy-url">Price page URL{spyMode === "hotel" ? " (optional, linked in the email)" : ""}</label>
               <input
                 id="f-spy-url"
                 className="adm-input"
@@ -268,27 +287,30 @@ export function BookingForm({ booking, onSave, onClose }: Props) {
               />
             </div>
             <div className="adm-field">
-              <label htmlFor="f-spy-mode">Extract mode</label>
+              <label htmlFor="f-spy-mode">How to find the price</label>
               <select id="f-spy-mode" className="adm-select" value={spyMode} onChange={(e) => setSpyMode(e.target.value as ExtractMode)}>
+                {bookingType === "hotel" && <option value="hotel">Google Hotels</option>}
                 <option value="selector">CSS selector (HTML)</option>
                 <option value="regex">Regex</option>
                 <option value="json">JSON path</option>
               </select>
             </div>
-            <div className="adm-field" style={{ gridColumn: "span 2" }}>
-              <label htmlFor="f-spy-pat">Selector / pattern</label>
-              <input
-                id="f-spy-pat"
-                className="adm-input"
-                placeholder={PATTERN_PLACEHOLDER[spyMode]}
-                value={spyPattern}
-                onChange={(e) => setSpyPattern(e.target.value)}
-              />
-              <p className="adm-hint">{PATTERN_HINT[spyMode]}</p>
-            </div>
+            {spyMode !== "hotel" && (
+              <div className="adm-field" style={{ gridColumn: "span 2" }}>
+                <label htmlFor="f-spy-pat">Selector / pattern</label>
+                <input
+                  id="f-spy-pat"
+                  className="adm-input"
+                  placeholder={PATTERN_PLACEHOLDER[spyMode]}
+                  value={spyPattern}
+                  onChange={(e) => setSpyPattern(e.target.value)}
+                />
+                <p className="adm-hint">{PATTERN_HINT[spyMode]}</p>
+              </div>
+            )}
             <div className="adm-span-full adm-inline-form">
-              <button type="button" className="adm-btn adm-btn--sm" onClick={handleTest} disabled={testing || !spyUrl || !spyPattern}>
-                {testing ? "Testing…" : "Test price extraction"}
+              <button type="button" className="adm-btn adm-btn--sm" onClick={handleTest} disabled={testing || (spyMode !== "hotel" && (!spyUrl || !spyPattern))}>
+                {testing ? "Testing…" : "Test price lookup"}
               </button>
               {testResult && (
                 <span className={testResult.ok ? "adm-drop-text" : ""} style={{ fontSize: "0.85rem", color: testResult.ok ? "var(--ok)" : "var(--err)" }}>

@@ -1,5 +1,7 @@
 import type { Booking, ExtractMode } from "./db";
 import { ensureSchema } from "./db";
+import { fetchHotelPrice, type HotelEnv, type HotelStay } from "./hotelPrice";
+import { PriceCheckError } from "./priceError";
 import { sendDailyPriceEmail, type AlertEnv } from "./priceAlerts";
 
 // Price-drop "spy": for every active booking that is still inside its full-refund
@@ -25,10 +27,10 @@ export interface CheckResult {
   paid_cents: number;
   /** Positive when the current price is below what was paid. */
   drop_cents: number;
+  /** Which room the price is for, when a hotel search found it. */
+  matched?: string;
   error: string | null;
 }
-
-export class PriceCheckError extends Error {}
 
 /** "$1,234.56" / "USD 1 234" / "1234" -> cents. Takes the first price-looking number. */
 export function parsePriceToCents(raw: string | number): number | null {
@@ -185,16 +187,32 @@ export async function recordCheck(
   ]);
 }
 
-export async function checkBooking(db: D1Database, booking: Booking, trigger: Trigger): Promise<CheckResult> {
+export type PriceSource = HotelStay & Pick<Booking, "price_check_url" | "price_extract_mode" | "price_extract_pattern">;
+
+/** Whether the site can look this price up itself, or the owner has to. */
+export const isAutomatic = (b: PriceSource) =>
+  b.price_extract_mode === "hotel" || Boolean(b.price_check_url && b.price_extract_pattern);
+
+export async function readPrice(env: HotelEnv, b: PriceSource): Promise<{ price_cents: number; matched?: string }> {
+  if (b.price_extract_mode === "hotel") return fetchHotelPrice(env, b);
+  return { price_cents: await fetchCurrentPrice(b.price_check_url, b.price_extract_mode, b.price_extract_pattern) };
+}
+
+export async function checkBooking(env: HotelEnv, booking: Booking, trigger: Trigger): Promise<CheckResult> {
   let price: number | null = null;
+  let matched: string | undefined;
   let error: string | null = null;
   try {
-    price = await fetchCurrentPrice(booking.price_check_url, booking.price_extract_mode, booking.price_extract_pattern);
+    ({ price_cents: price, matched } = await readPrice(env, booking));
+    // Hotel prices come in whole dollars, so cents of difference are rounding, not a drop.
+    if (booking.price_extract_mode === "hotel" && Math.abs(price - booking.total_price_cents) < 100) {
+      price = booking.total_price_cents;
+    }
   } catch (err) {
     error = err instanceof PriceCheckError ? err.message : "Unexpected error while checking price.";
     if (!(err instanceof PriceCheckError)) console.error("price check failed", booking.id, err);
   }
-  await recordCheck(db, booking, trigger, { price_cents: price, error });
+  await recordCheck(env.DB, booking, trigger, { price_cents: price, error });
   return {
     booking_id: booking.id,
     label: label(booking),
@@ -202,6 +220,7 @@ export async function checkBooking(db: D1Database, booking: Booking, trigger: Tr
     price_cents: price,
     paid_cents: booking.total_price_cents,
     drop_cents: price !== null ? Math.max(0, booking.total_price_cents - price) : 0,
+    matched,
     error,
   };
 }
@@ -229,14 +248,14 @@ export async function eligibleBookings(db: D1Database, ids?: number[]): Promise<
   return results;
 }
 
-export async function runSpy(env: AlertEnv, trigger: Trigger, ids?: number[]) {
+export async function runSpy(env: AlertEnv & HotelEnv, trigger: Trigger, ids?: number[]) {
   await ensureSchema(env.DB);
   const watched = await eligibleBookings(env.DB, ids);
-  const bookings = watched.filter((b) => b.price_check_url && b.price_extract_pattern);
+  const bookings = watched.filter(isAutomatic);
   const results: CheckResult[] = [];
   for (let i = 0; i < bookings.length; i += CONCURRENCY) {
     const batch = bookings.slice(i, i + CONCURRENCY);
-    results.push(...(await Promise.all(batch.map((b) => checkBooking(env.DB, b, trigger)))));
+    results.push(...(await Promise.all(batch.map((b) => checkBooking(env, b, trigger)))));
   }
   const drops = results.filter((r) => r.drop_cents > 0);
   if (drops.length) {

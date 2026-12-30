@@ -7,7 +7,7 @@
 export const BOOKING_TYPES = ["hotel", "cruise", "package"] as const;
 export const BOOKING_STATUSES = ["quoted", "booked", "completed", "cancelled"] as const;
 export const COMMISSION_STATUSES = ["pending", "paid"] as const;
-export const EXTRACT_MODES = ["selector", "regex", "json"] as const;
+export const EXTRACT_MODES = ["selector", "regex", "json", "hotel"] as const;
 
 export type BookingType = (typeof BOOKING_TYPES)[number];
 export type BookingStatus = (typeof BOOKING_STATUSES)[number];
@@ -44,7 +44,7 @@ export interface Booking {
   price_check_enabled: number;
   price_check_url: string;
   price_extract_mode: ExtractMode;
-  /** CSS selector, regex (first capture group), or dot path into JSON — per mode. */
+  /** CSS selector, regex (first capture group), or dot path into JSON — per mode. Unused for "hotel". */
   price_extract_pattern: string;
   last_price_cents: number | null;
   last_checked_at: string | null;

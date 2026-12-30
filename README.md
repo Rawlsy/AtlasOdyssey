@@ -60,7 +60,13 @@ Read stored inquiries with `GET /api/inquiries` and `Authorization: Bearer <ADMI
 Turn on tracking for a booking in `/admin`. Every day at 14:00 UTC the Worker reads the price page of each
 tracked booking until its full refund date (`worker/priceSpy.ts`), then emails `ALERT_TO` if a price fell
 below what the client paid (`worker/priceAlerts.ts`). Each drop is emailed once, and again only if the
-price falls further. Bookings whose price can't be read automatically (no selector set, behind a login, or
+price falls further.
+
+Hotels are looked up on Google Hotels through [SerpApi](https://serpapi.com) (`worker/hotelPrice.ts`), by hotel
+name, room type and dates; set the `SERPAPI_KEY` secret. It takes one search per hotel booking a day. These are
+public prices, so confirm the agent price before rebooking. Other bookings need a price page URL and a selector.
+
+Bookings whose price can't be read automatically (no selector set, behind a login, or
 blocked) are listed in the same email to check by hand; a price logged on the admin page skips that
 day's reminder. Clients are never emailed. "Send a test email" on the admin page checks delivery.
 

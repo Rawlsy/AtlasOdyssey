@@ -3,7 +3,7 @@
 export type BookingType = "hotel" | "cruise" | "package";
 export type BookingStatus = "quoted" | "booked" | "completed" | "cancelled";
 export type CommissionStatus = "pending" | "paid";
-export type ExtractMode = "selector" | "regex" | "json";
+export type ExtractMode = "selector" | "regex" | "json" | "hotel";
 
 export interface Booking {
   id: number;
@@ -61,6 +61,7 @@ export interface CheckResult {
   price_cents: number | null;
   paid_cents: number;
   drop_cents: number;
+  matched?: string;
   error: string | null;
 }
 

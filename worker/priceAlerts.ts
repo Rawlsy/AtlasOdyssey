@@ -59,7 +59,7 @@ export async function sendDailyPriceEmail(env: AlertEnv, bookings: Booking[], re
     const r = byId.get(b.id);
     if (!r?.ok || r.price_cents === null || r.drop_cents <= 0) return [];
     const before = lastAlerted.get(b.id);
-    return before === undefined || r.price_cents < before ? [{ b, price: r.price_cents, drop: r.drop_cents }] : [];
+    return before === undefined || r.price_cents < before ? [{ b, price: r.price_cents, drop: r.drop_cents, matched: r.matched }] : [];
   });
 
   // The price came back up: forget the old alert, so the next fall is reported again.
@@ -82,10 +82,11 @@ export async function sendDailyPriceEmail(env: AlertEnv, bookings: Booking[], re
   const lines: string[] = [];
   if (drops.length) {
     lines.push("PRICE DROPS", "Confirm the new price and terms with the supplier before you tell the client.", "");
-    for (const { b, price, drop } of drops) {
+    for (const { b, price, drop, matched } of drops) {
       lines.push(
         ...tripLines(b),
         `Now ${usd(price)}, was ${usd(b.total_price_cents)}. That is ${usd(drop)} less.`,
+        ...(matched ? [`Public price found: ${matched}`] : []),
         ...(b.full_refund_date ? [`Last day to rebook with a full refund: ${day(b.full_refund_date)}`] : []),
         ...(b.price_check_url ? [b.price_check_url] : []),
         "",
