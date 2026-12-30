@@ -12,6 +12,7 @@ import {
 } from "./db";
 import { endSession, hasValidSession, passwordMatches, requireAdmin, secretsConfigured, startSession } from "./auth";
 import { PriceCheckError, checkBooking, fetchCurrentPrice, recordCheck, runSpy, todayISO } from "./priceSpy";
+import { emailReady, sendTestEmail } from "./priceAlerts";
 
 // Everything under /api/admin. Only /session and /login are reachable without a session.
 
@@ -112,10 +113,12 @@ function validateBooking(input: Record<string, unknown>): ValidationResult {
     return { ok: false, error: "Price check URL must start with http:// or https://." };
   }
   if (value.price_check_enabled) {
-    if (!value.price_check_url || !value.price_extract_pattern) {
-      return { ok: false, error: "Price checking needs a URL and a selector/pattern." };
+    // Without a pattern the price is checked by hand, and the daily email reminds the owner.
+    if (value.price_extract_pattern && !value.price_check_url) {
+      return { ok: false, error: "A selector/pattern needs a price page URL." };
     }
-    if (!value.full_refund_date) return { ok: false, error: "Price checking needs a full refund date." };
+    if (!value.full_refund_date) return { ok: false, error: "Price tracking needs a full refund date." };
+    if (!value.total_price_cents) return { ok: false, error: "Price tracking needs the total price the client paid." };
   }
   return { ok: true, value };
 }
@@ -185,7 +188,7 @@ admin.get("/stats", async (c) => {
     by_status: Object.fromEntries((byStatus.results as { status: string; count: number }[]).map((r) => [r.status, r.count])),
     upcoming_deadlines: deadlines.results,
     price_drops: drops.results,
-    spy: { watching: watched?.n ?? 0, last_checked_at: watched?.last_run ?? null },
+    spy: { watching: watched?.n ?? 0, last_checked_at: watched?.last_run ?? null, email_ready: emailReady(c.env) },
   });
 });
 
@@ -264,6 +267,7 @@ admin.delete("/bookings/:id", async (c) => {
   if (!id) return c.json({ error: "Bad id." }, 400);
   await c.env.DB.batch([
     c.env.DB.prepare("DELETE FROM price_checks WHERE booking_id = ?").bind(id),
+    c.env.DB.prepare("DELETE FROM price_alerts WHERE booking_id = ?").bind(id),
     c.env.DB.prepare("DELETE FROM bookings WHERE id = ?").bind(id),
   ]);
   return c.json({ ok: true });
@@ -297,6 +301,17 @@ admin.post("/bookings/:id/price-checks", async (c) => {
 // ---------- price spy ----------
 
 admin.post("/spy/run", async (c) => c.json(await runSpy(c.env, "manual")));
+
+/** Prove that alert emails arrive, without waiting for a price to fall. */
+admin.post("/spy/test-email", async (c) => {
+  try {
+    await sendTestEmail(c.env);
+    return c.json({ ok: true });
+  } catch (err) {
+    console.error("price test email failed", err);
+    return c.json({ error: err instanceof Error ? err.message : "Could not send the email." }, 502);
+  }
+});
 
 /** Try a URL + selector without saving anything — for setting up a booking. */
 admin.post("/spy/test", async (c) => {

@@ -1,5 +1,6 @@
 import type { Booking, ExtractMode } from "./db";
 import { ensureSchema } from "./db";
+import { sendDailyPriceEmail, type AlertEnv } from "./priceAlerts";
 
 // Price-drop "spy": for every active booking that is still inside its full-refund
 // window, fetch the supplier's public page, pull the current price out of it, store
@@ -205,12 +206,14 @@ export async function checkBooking(db: D1Database, booking: Booking, trigger: Tr
   };
 }
 
-/** Bookings the spy should watch: booked, configured, and refund date not passed. */
+/**
+ * Bookings being watched: booked, tracking on, and refund date not passed. Those without a
+ * page to read are included, because the daily email asks the owner to check them by hand.
+ */
 export async function eligibleBookings(db: D1Database, ids?: number[]): Promise<Booking[]> {
   const where = [
     "status = 'booked'",
     "price_check_enabled = 1",
-    "price_check_url != ''",
     "full_refund_date IS NOT NULL",
     "full_refund_date >= ?",
   ];
@@ -226,9 +229,10 @@ export async function eligibleBookings(db: D1Database, ids?: number[]): Promise<
   return results;
 }
 
-export async function runSpy(env: Cloudflare.Env, trigger: Trigger, ids?: number[]) {
+export async function runSpy(env: AlertEnv, trigger: Trigger, ids?: number[]) {
   await ensureSchema(env.DB);
-  const bookings = await eligibleBookings(env.DB, ids);
+  const watched = await eligibleBookings(env.DB, ids);
+  const bookings = watched.filter((b) => b.price_check_url && b.price_extract_pattern);
   const results: CheckResult[] = [];
   for (let i = 0; i < bookings.length; i += CONCURRENCY) {
     const batch = bookings.slice(i, i + CONCURRENCY);
@@ -238,9 +242,14 @@ export async function runSpy(env: Cloudflare.Env, trigger: Trigger, ids?: number
   if (drops.length) {
     console.log(`price spy (${trigger}): ${drops.length} price drop(s)`, drops.map((d) => `${d.label}: -${d.drop_cents / 100}`));
   }
+  if (trigger === "scheduled") {
+    // Prices are already saved, so a failed email must not fail the run.
+    await sendDailyPriceEmail(env, watched, results).catch((err) => console.error("price email failed", err));
+  }
   return {
     ran_at: new Date().toISOString(),
     checked: results.length,
+    by_hand: watched.length - bookings.length,
     failed: results.filter((r) => !r.ok).length,
     drops: drops.length,
     results,

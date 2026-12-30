@@ -249,11 +249,15 @@ export function BookingForm({ booking, onSave, onClose }: Props) {
             <div className="adm-field adm-span-full">
               <label className="adm-checkbox">
                 <input type="checkbox" checked={spyEnabled} onChange={(e) => setSpyEnabled(e.target.checked)} />
-                Check supplier&apos;s public page daily until the full refund date
+                Track this price daily until the full refund date
               </label>
+              <p className="adm-hint">
+                You get an email when the price falls below the total price. Leave the selector empty if the price can&apos;t be read
+                automatically (for example behind a login), and the daily email reminds you to check it by hand.
+              </p>
             </div>
             <div className="adm-field adm-span-full">
-              <label htmlFor="f-spy-url">Public price URL</label>
+              <label htmlFor="f-spy-url">Price page URL</label>
               <input
                 id="f-spy-url"
                 className="adm-input"

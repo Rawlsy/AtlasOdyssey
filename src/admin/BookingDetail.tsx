@@ -233,14 +233,22 @@ export function BookingDetail({ bookingId, onEdit, onChanged, onClose }: Props) 
               </div>
 
               <p className="adm-hint" style={{ marginBottom: "0.75rem" }}>
-                {booking.price_check_enabled ? "Auto-check ON" : "Auto-check OFF"}
+                {!booking.price_check_enabled
+                  ? "Tracking OFF"
+                  : booking.price_check_url && booking.price_extract_pattern
+                    ? "Tracking ON, checked automatically"
+                    : "Tracking ON, checked by hand (daily email reminder)"}
                 {booking.price_check_url ? (
                   <>
                     {" · "}
                     <a href={booking.price_check_url} target="_blank" rel="noreferrer" style={{ color: "var(--accent)" }}>
                       Open supplier page
                     </a>
-                    {" · "}mode: <code>{booking.price_extract_mode}</code> (<code>{booking.price_extract_pattern}</code>)
+                    {booking.price_extract_pattern && (
+                      <>
+                        {" · "}mode: <code>{booking.price_extract_mode}</code> (<code>{booking.price_extract_pattern}</code>)
+                      </>
+                    )}
                   </>
                 ) : (
                   " · Add a URL & selector in Edit to enable automated checks."
