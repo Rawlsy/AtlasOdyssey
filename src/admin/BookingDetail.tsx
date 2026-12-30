@@ -48,8 +48,8 @@ export function BookingDetail({ bookingId, onEdit, onChanged, onClose }: Props) 
           ok: true,
           text:
             result.drop_cents > 0
-              ? `Price dropped! Now ${money(result.price_cents)} (${money(result.drop_cents)} lower).`
-              : `Current price is ${money(result.price_cents)} — no drop.`,
+              ? `Price dropped! Now ${money(result.price_cents)} (${money(result.drop_cents)} lower).${result.matched ? ` ${result.matched}.` : ""}`
+              : `Current price is ${money(result.price_cents)} — no drop.${result.matched ? ` ${result.matched}.` : ""}`,
         });
       } else {
         setCheckNote({ ok: false, text: result.error ?? "Check failed." });
@@ -94,6 +94,9 @@ export function BookingDetail({ bookingId, onEdit, onChanged, onClose }: Props) 
 
   const dropCents =
     booking && booking.last_price_cents !== null ? Math.max(0, booking.total_price_cents - booking.last_price_cents) : 0;
+
+  const automatic =
+    booking?.price_extract_mode === "hotel" || Boolean(booking?.price_check_url && booking?.price_extract_pattern);
 
   return (
     <div className="adm-overlay" onClick={onClose}>
@@ -226,7 +229,7 @@ export function BookingDetail({ bookingId, onEdit, onChanged, onClose }: Props) 
                   type="button"
                   className="adm-btn adm-btn--primary adm-btn--sm"
                   onClick={handleRunCheck}
-                  disabled={checking || !booking.price_check_url || !booking.price_extract_pattern}
+                  disabled={checking || !automatic}
                 >
                   {checking ? "Checking…" : "Run check now"}
                 </button>
@@ -235,7 +238,7 @@ export function BookingDetail({ bookingId, onEdit, onChanged, onClose }: Props) 
               <p className="adm-hint" style={{ marginBottom: "0.75rem" }}>
                 {!booking.price_check_enabled
                   ? "Tracking OFF"
-                  : booking.price_check_url && booking.price_extract_pattern
+                  : automatic
                     ? "Tracking ON, checked automatically"
                     : "Tracking ON, checked by hand (daily email reminder)"}
                 {booking.price_check_url ? (
@@ -251,7 +254,7 @@ export function BookingDetail({ bookingId, onEdit, onChanged, onClose }: Props) 
                     )}
                   </>
                 ) : (
-                  " · Add a URL & selector in Edit to enable automated checks."
+                  !automatic && " · Choose how to find the price in Edit to check it automatically."
                 )}
               </p>
 

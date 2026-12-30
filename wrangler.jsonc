@@ -33,6 +33,7 @@
   //   ADMIN_TOKEN       required to read inquiries/subscribers via GET /api/inquiries & /api/subscribers
   //   ADMIN_PASSWORD    password for the /admin bookings dashboard
   //   SESSION_SECRET    long random string (16+ chars) to sign the /admin session cookie
+  //   SERPAPI_KEY       daily hotel prices for /admin price tracking, from https://serpapi.com
   //   ALERT_TO          where inquiry/subscriber alert emails go (a verified destination address)
   //   REPLY_TO          optional public reply-to email on client confirmation emails
   //   BOOKING_CALL_URL  optional Calendly/Cal.com URL included in client confirmation emails

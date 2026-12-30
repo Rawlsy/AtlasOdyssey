@@ -11,7 +11,8 @@ import {
   type PriceCheck,
 } from "./db";
 import { endSession, hasValidSession, passwordMatches, requireAdmin, secretsConfigured, startSession } from "./auth";
-import { PriceCheckError, checkBooking, fetchCurrentPrice, recordCheck, runSpy, todayISO } from "./priceSpy";
+import { PriceCheckError } from "./priceError";
+import { checkBooking, isAutomatic, readPrice, recordCheck, runSpy, todayISO } from "./priceSpy";
 import { emailReady, sendTestEmail } from "./priceAlerts";
 
 // Everything under /api/admin. Only /session and /login are reachable without a session.
@@ -114,8 +115,11 @@ function validateBooking(input: Record<string, unknown>): ValidationResult {
   }
   if (value.price_check_enabled) {
     // Without a pattern the price is checked by hand, and the daily email reminds the owner.
-    if (value.price_extract_pattern && !value.price_check_url) {
+    if (value.price_extract_mode !== "hotel" && value.price_extract_pattern && !value.price_check_url) {
       return { ok: false, error: "A selector/pattern needs a price page URL." };
+    }
+    if (value.price_extract_mode === "hotel" && !(value.property_name && value.room_category && value.travel_start && value.travel_end)) {
+      return { ok: false, error: "Hotel price tracking needs the hotel name, room type and travel dates." };
     }
     if (!value.full_refund_date) return { ok: false, error: "Price tracking needs a full refund date." };
     if (!value.total_price_cents) return { ok: false, error: "Price tracking needs the total price the client paid." };
@@ -279,10 +283,10 @@ admin.post("/bookings/:id/check", async (c) => {
   if (!id) return c.json({ error: "Bad id." }, 400);
   const booking = await getBooking(c.env.DB, id);
   if (!booking) return c.json({ error: "Not found." }, 404);
-  if (!booking.price_check_url || !booking.price_extract_pattern) {
-    return c.json({ error: "Set a price check URL and selector/pattern first." }, 400);
+  if (!isAutomatic(booking)) {
+    return c.json({ error: "This price is checked by hand. Set how to find it in Edit to check it automatically." }, 400);
   }
-  return c.json({ result: await checkBooking(c.env.DB, booking, "manual") });
+  return c.json({ result: await checkBooking(c.env, booking, "manual") });
 });
 
 /** Log a price you found yourself (e.g. when the site blocks automated checks). */
@@ -313,17 +317,26 @@ admin.post("/spy/test-email", async (c) => {
   }
 });
 
-/** Try a URL + selector without saving anything — for setting up a booking. */
+/** Try a price lookup without saving anything, for setting up a booking. */
 admin.post("/spy/test", async (c) => {
   const body = await c.req.json<Record<string, unknown>>().catch(() => ({}) as Record<string, unknown>);
-  const url = typeof body.url === "string" ? body.url : "";
-  const pattern = typeof body.pattern === "string" ? body.pattern : "";
-  const mode = (EXTRACT_MODES as readonly string[]).includes(body.mode as string)
-    ? (body.mode as (typeof EXTRACT_MODES)[number])
-    : "selector";
+  const str = (k: string) => (typeof body[k] === "string" ? (body[k] as string).trim() : "");
+  const mode = EXTRACT_MODES.find((m) => m === body.price_extract_mode) ?? "selector";
   try {
-    return c.json({ ok: true, price_cents: await fetchCurrentPrice(url, mode, pattern) });
+    const found = await readPrice(c.env, {
+      price_check_url: str("price_check_url"),
+      price_extract_mode: mode,
+      price_extract_pattern: str("price_extract_pattern"),
+      property_name: str("property_name"),
+      destination: str("destination"),
+      room_category: str("room_category"),
+      travel_start: DATE_RE.test(str("travel_start")) ? str("travel_start") : null,
+      travel_end: DATE_RE.test(str("travel_end")) ? str("travel_end") : null,
+      travelers: Math.max(1, Number(body.travelers) || 1),
+    });
+    return c.json({ ok: true, ...found });
   } catch (err) {
+    if (!(err instanceof PriceCheckError)) console.error("price test failed", err);
     return c.json({ ok: false, error: err instanceof PriceCheckError ? err.message : "Unexpected error." });
   }
 });
