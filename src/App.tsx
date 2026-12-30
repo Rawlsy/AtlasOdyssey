@@ -456,16 +456,6 @@ function Hero({
             >
               Search cruises
             </a>
-            <a
-              className="btn btn--ghost"
-              href="#quiz"
-              onClick={(e) => {
-                e.preventDefault();
-                onNavigate("/", "#quiz");
-              }}
-            >
-              Help me choose (30-sec quiz)
-            </a>
           </div>
           <p className="hero__trust">
             <span>$0 planning fee</span>
